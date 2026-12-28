@@ -165,16 +165,21 @@ export async function POST(request: Request) {
     };
 
     const fallbackDraft = compileScenarioDeterministic(scrubbed.redactedTranscript, opts);
+    const bridgePackId = `call-to-drill:${payload.source}`;
 
-    // Idempotency check: if saving for an org and a scenario already exists for
-    // (orgId, callId), return 200 without duplicating or spending LLM tokens.
+    // Fast-path idempotency check (asserting s.org_id directly): if saving for
+    // an org and a scenario already exists for (orgId, bridgePackId, callId),
+    // return 200 immediately without spending LLM tokens. Concurrent races are
+    // closed atomically below via ON CONFLICT on scenarios_org_pack_scenario_key.
     if (payload.save && resolvedOrgId) {
       const existing = await sql`
         SELECT s.id
         FROM scenarios s
-        JOIN job_titles jt ON jt.id = s.job_title_id
-        WHERE jt.org_id = ${resolvedOrgId}
-          AND s.script->>'bridgeCallId' = ${payload.callId}
+        WHERE s.org_id = ${resolvedOrgId}
+          AND (
+            (s.source_pack_id = ${bridgePackId} AND s.source_scenario_key = ${payload.callId})
+            OR s.script->>'bridgeCallId' = ${payload.callId}
+          )
         LIMIT 1
       `;
       if (existing.length > 0 && typeof existing[0]?.id === 'string') {
@@ -228,6 +233,7 @@ export async function POST(request: Request) {
 
     let scenarioId: string | null = null;
     let drillUrl: string | null = null;
+    let deduplicated = false;
 
     if (payload.save && resolvedOrgId) {
       const jobTitleId = await resolveOrCreateCallJobTitleId(resolvedOrgId);
@@ -241,33 +247,52 @@ export async function POST(request: Request) {
         bridgeCallId: payload.callId,
       };
 
-      const inserted = await sql`
-        INSERT INTO scenarios (
-          id,
-          org_id,
-          job_title_id,
-          name,
-          description,
-          type,
-          script
+      const inserted = (await sql`
+        WITH ins AS (
+          INSERT INTO scenarios (
+            id,
+            org_id,
+            job_title_id,
+            name,
+            description,
+            type,
+            script,
+            source_pack_id,
+            source_scenario_key
+          )
+          VALUES (
+            gen_random_uuid()::text,
+            ${resolvedOrgId},
+            ${jobTitleId},
+            ${draft.name},
+            ${draft.description},
+            ${draft.type}::"SimulationType",
+            ${JSON.stringify(scriptPayload)}::jsonb,
+            ${bridgePackId},
+            ${payload.callId}
+          )
+          ON CONFLICT (org_id, source_pack_id, source_scenario_key)
+          WHERE source_pack_id IS NOT NULL AND org_id IS NOT NULL
+          DO NOTHING
+          RETURNING id
         )
-        VALUES (
-          gen_random_uuid()::text,
-          ${resolvedOrgId},
-          ${jobTitleId},
-          ${draft.name},
-          ${draft.description},
-          ${draft.type}::"SimulationType",
-          ${JSON.stringify(scriptPayload)}::jsonb
-        )
-        RETURNING id
-      `;
+        SELECT id, false AS deduplicated FROM ins
+        UNION ALL
+        SELECT id, true AS deduplicated
+        FROM scenarios
+        WHERE org_id = ${resolvedOrgId}
+          AND source_pack_id = ${bridgePackId}
+          AND source_scenario_key = ${payload.callId}
+          AND NOT EXISTS (SELECT 1 FROM ins)
+        LIMIT 1
+      `) as Array<{ id?: unknown; deduplicated?: unknown }>;
 
       const insertedId = inserted[0]?.id;
       if (typeof insertedId !== 'string' || insertedId.length === 0) {
         throw new Error('Scenario insert returned no id');
       }
       scenarioId = insertedId;
+      deduplicated = inserted[0]?.deduplicated === true;
       drillUrl = `${BRANDED_ORIGIN}/simulate/${scenarioId}`;
     }
 
@@ -279,10 +304,11 @@ export async function POST(request: Request) {
         piiRedacted: scrubbed.piiRedacted,
         usedFallback,
         saved: Boolean(scenarioId),
+        ...(deduplicated ? { deduplicated: true } : {}),
         scenarioId,
         drillUrl,
       },
-      scenarioId ? 201 : 200
+      scenarioId && !deduplicated ? 201 : 200
     );
   } catch (error) {
     if (error instanceof AuthError) {

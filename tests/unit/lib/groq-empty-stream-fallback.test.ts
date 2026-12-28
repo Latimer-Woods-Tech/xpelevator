@@ -411,4 +411,24 @@ describe('Direct-Groq failover behind Cloudflare AI Gateway', () => {
       );
     }
   });
+
+  it('does NOT fail over a custom non-Cloudflare proxy URL to direct Groq', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('Proxy 502', { status: 502 }));
+
+    const client = new GroqFetchClient('gsk_test_unit_key', {
+      baseURL: 'https://custom-proxy.internal.example/v1',
+    });
+
+    await expect(
+      client.chatCompletion({
+        model: 'openai/gpt-oss-20b',
+        messages: [{ role: 'user', content: 'hi' }],
+      }),
+    ).rejects.toThrow(/502/);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      'https://custom-proxy.internal.example/v1/chat/completions',
+    );
+  });
 });

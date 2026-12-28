@@ -203,7 +203,7 @@ export class GroqFetchClient {
   }
 
   private buildTargets(primaryModel: string): CompletionTarget[] {
-    const isGroqGateway = this.baseURL !== DEFAULT_GROQ_BASE_URL;
+    const isGroqGateway = /^https:\/\/gateway\.ai\.cloudflare\.com\/v1\//i.test(this.baseURL);
     const targets: CompletionTarget[] = fallbackChain(primaryModel).map((model) => ({
       model,
       baseURL: this.baseURL,

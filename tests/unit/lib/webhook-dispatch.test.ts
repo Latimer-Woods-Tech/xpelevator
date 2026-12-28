@@ -21,6 +21,26 @@ import { signOutboundWebhookPayload } from '@/lib/outbound-webhooks';
 
 let fetchMock: ReturnType<typeof vi.fn>;
 
+function dohJson(answers: Array<{ type: number; data: string }>): Response {
+  return new Response(JSON.stringify({ Status: 0, Answer: answers }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/dns-json' },
+  });
+}
+
+function mockPublicDnsThen(handler: (url: string, init?: RequestInit) => Promise<Response>) {
+  fetchMock.mockImplementation((input: string | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.startsWith('https://cloudflare-dns.com/dns-query')) {
+      if (url.includes('&type=A&') || url.endsWith('&type=A')) {
+        return Promise.resolve(dohJson([{ type: 1, data: '93.184.216.34' }]));
+      }
+      return Promise.resolve(dohJson([]));
+    }
+    return handler(url, init);
+  });
+}
+
 beforeEach(() => {
   sqlMock.mockReset();
   logMock.mockReset();
@@ -33,7 +53,7 @@ afterEach(() => {
 });
 
 describe('dispatchOrgWebhookEvent', () => {
-  it('filters subscribed endpoints, signs payload, sets redirect: error + timeout, and delivers', async () => {
+  it('filters subscribed endpoints, verifies DNS, signs payload, sets redirect: error + timeout, and delivers', async () => {
     sqlMock.mockResolvedValueOnce([
       {
         id: 'ep-match',
@@ -49,7 +69,7 @@ describe('dispatchOrgWebhookEvent', () => {
       },
     ]);
 
-    fetchMock.mockResolvedValueOnce(new Response('ok', { status: 200 }));
+    mockPublicDnsThen(async () => new Response('ok', { status: 200 }));
 
     const result = await dispatchOrgWebhookEvent('org-1', 'certificate.earned', {
       certCode: 'XPE-ABCD-1234',
@@ -57,9 +77,12 @@ describe('dispatchOrgWebhookEvent', () => {
     });
 
     expect(result).toEqual({ attempted: 1, delivered: 1, failed: 0 });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const postCalls = fetchMock.mock.calls.filter(
+      (c) => !String(c[0]).startsWith('https://cloudflare-dns.com/dns-query'),
+    );
+    expect(postCalls).toHaveLength(1);
 
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const [url, init] = postCalls[0] as [string, RequestInit];
     expect(url).toBe('https://hooks.example.com/xpe/events');
     expect(init.method).toBe('POST');
     expect(init.redirect).toBe('error');
@@ -128,6 +151,54 @@ describe('dispatchOrgWebhookEvent', () => {
     );
   });
 
+  it('blocks DNS-rebinding targets resolving to private/metadata IPs before sending any POST', async () => {
+    sqlMock.mockResolvedValueOnce([
+      {
+        id: 'ep-rebind-v4',
+        url: 'https://rebind.attacker.example/hook',
+        secret: 'whsec_xpe_secret_rebind',
+        events: ['certificate.earned'],
+      },
+      {
+        id: 'ep-rebind-v6',
+        url: 'https://rebind6.attacker.example/hook',
+        secret: 'whsec_xpe_secret_rebind6',
+        events: ['certificate.earned'],
+      },
+    ]);
+
+    fetchMock.mockImplementation((input: string | URL) => {
+      const url = String(input);
+      if (url.includes('rebind.attacker.example') && url.endsWith('&type=A')) {
+        return Promise.resolve(dohJson([{ type: 1, data: '169.254.169.254' }]));
+      }
+      if (url.includes('rebind6.attacker.example') && url.endsWith('&type=AAAA')) {
+        return Promise.resolve(dohJson([{ type: 28, data: '::1' }]));
+      }
+      return Promise.resolve(dohJson([]));
+    });
+
+    const result = await dispatchOrgWebhookEvent('org-1', 'certificate.earned', {
+      certCode: 'XPE-REBIND',
+    });
+
+    expect(result).toEqual({ attempted: 0, delivered: 0, failed: 0 });
+    const postCalls = fetchMock.mock.calls.filter(
+      (c) => !String(c[0]).startsWith('https://cloudflare-dns.com/dns-query'),
+    );
+    expect(postCalls).toHaveLength(0);
+    expect(logMock).toHaveBeenCalledWith(
+      'warn',
+      'webhook.blocked_dns_skipped',
+      expect.objectContaining({ orgId: 'org-1', endpointId: 'ep-rebind-v4' }),
+    );
+    expect(logMock).toHaveBeenCalledWith(
+      'warn',
+      'webhook.blocked_dns_skipped',
+      expect.objectContaining({ orgId: 'org-1', endpointId: 'ep-rebind-v6' }),
+    );
+  });
+
   it('retries once on 5xx and succeeds when the retry returns 200', async () => {
     sqlMock.mockResolvedValueOnce([
       {
@@ -138,16 +209,20 @@ describe('dispatchOrgWebhookEvent', () => {
       },
     ]);
 
-    fetchMock
-      .mockResolvedValueOnce(new Response('Bad Gateway', { status: 502 }))
-      .mockResolvedValueOnce(new Response('OK', { status: 200 }));
+    let postAttempt = 0;
+    mockPublicDnsThen(async () => {
+      postAttempt += 1;
+      return postAttempt === 1
+        ? new Response('Bad Gateway', { status: 502 })
+        : new Response('OK', { status: 200 });
+    });
 
     const result = await dispatchOrgWebhookEvent('org-1', 'audition.completed', {
       submissionId: 'sub-2',
     });
 
     expect(result).toEqual({ attempted: 1, delivered: 1, failed: 0 });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(postAttempt).toBe(2);
   });
 
   it('retries once on network error and counts failure if retry also fails', async () => {
@@ -160,16 +235,18 @@ describe('dispatchOrgWebhookEvent', () => {
       },
     ]);
 
-    fetchMock
-      .mockRejectedValueOnce(new TypeError('network down'))
-      .mockRejectedValueOnce(new TypeError('still down'));
+    let postAttempt = 0;
+    mockPublicDnsThen(async () => {
+      postAttempt += 1;
+      throw new TypeError('network down');
+    });
 
     const result = await dispatchOrgWebhookEvent('org-1', 'certificate.earned', {
       certCode: 'XPE-1111-2222',
     });
 
     expect(result).toEqual({ attempted: 1, delivered: 0, failed: 1 });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(postAttempt).toBe(2);
     expect(logMock).toHaveBeenCalledWith(
       'warn',
       'webhook.delivery_failed',
@@ -187,14 +264,18 @@ describe('dispatchOrgWebhookEvent', () => {
       },
     ]);
 
-    fetchMock.mockResolvedValueOnce(new Response('Gone', { status: 410 }));
+    let postAttempt = 0;
+    mockPublicDnsThen(async () => {
+      postAttempt += 1;
+      return new Response('Gone', { status: 410 });
+    });
 
     const result = await dispatchOrgWebhookEvent('org-1', 'certificate.earned', {
       certCode: 'XPE-3333-4444',
     });
 
     expect(result).toEqual({ attempted: 1, delivered: 0, failed: 1 });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(postAttempt).toBe(1);
   });
 
   it('never throws to caller when DB query rejects', async () => {

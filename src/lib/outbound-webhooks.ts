@@ -20,7 +20,7 @@ export type WebhookUrlValidationResult =
 
 const IPV4_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 
-function isBlockedIpv4(host: string): boolean {
+export function isBlockedIpv4(host: string): boolean {
   const match = IPV4_RE.exec(host);
   if (!match) return false;
   const a = Number(match[1]);
@@ -41,6 +41,40 @@ function isBlockedIpv4(host: string): boolean {
   if (a === 198 && b === 51 && c === 100) return true; // TEST-NET-2
   if (a === 203 && b === 0 && c === 113) return true; // TEST-NET-3
   if (a >= 224) return true; // 224.0.0.0/4 multicast + 240.0.0.0/4 reserved
+  return false;
+}
+
+/**
+ * Returns true if a DNS-resolved IPv6 address is non-public / private / special-use
+ * (loopback, unspecified, ULA fc00::/7, link-local fe80::/10, multicast ff00::/8,
+ * IPv4-mapped ::ffff:/96, deprecated IPv4-compatible ::/96, NAT64 64:ff9b::/96,
+ * 6to4 2002::/16, Teredo 2001:0::/32, documentation 2001:db8::/32).
+ */
+export function isBlockedResolvedIpv6(ip: string): boolean {
+  const lower = ip.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!lower.includes(':')) return true;
+  if (lower.startsWith('::')) return true; // ::, ::1, ::ffff:*, deprecated ::/96
+  if (lower.startsWith('0:') || lower.startsWith('0000:')) return true;
+  if (lower.startsWith('fc') || lower.startsWith('fd') || lower.startsWith('ff')) return true;
+  if (
+    lower.startsWith('fe8') ||
+    lower.startsWith('fe9') ||
+    lower.startsWith('fea') ||
+    lower.startsWith('feb')
+  ) {
+    return true;
+  }
+  if (
+    lower.startsWith('64:ff9b:') ||
+    lower.startsWith('2002:') ||
+    lower.startsWith('2001:db8:') ||
+    lower.startsWith('2001:0db8:') ||
+    lower.startsWith('2001:0:') ||
+    lower.startsWith('2001:0000:') ||
+    lower.startsWith('100::')
+  ) {
+    return true;
+  }
   return false;
 }
 

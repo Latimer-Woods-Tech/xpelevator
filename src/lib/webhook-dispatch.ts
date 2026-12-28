@@ -9,13 +9,91 @@
 import { sql } from '@/lib/db';
 import { errorFields, log } from '@/lib/log';
 import {
+  isBlockedIpv4,
+  isBlockedResolvedIpv6,
   signOutboundWebhookPayload,
   validateWebhookUrl,
   type WebhookEvent,
 } from '@/lib/outbound-webhooks';
 
 const DELIVERY_TIMEOUT_MS = 5000;
+const DNS_TIMEOUT_MS = 2500;
 const MAX_ATTEMPTS = 2;
+const DOH_ENDPOINT = 'https://cloudflare-dns.com/dns-query';
+const IPV4_LITERAL_RE = /^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/;
+
+interface DohAnswer {
+  type?: unknown;
+  data?: unknown;
+}
+
+interface DohResponse {
+  Status?: unknown;
+  Answer?: unknown;
+}
+
+async function queryDohRecords(hostname: string, rrtype: 'A' | 'AAAA'): Promise<string[]> {
+  const url = `${DOH_ENDPOINT}?name=${encodeURIComponent(hostname)}&type=${rrtype}`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: { Accept: 'application/dns-json' },
+    redirect: 'error',
+    signal: AbortSignal.timeout(DNS_TIMEOUT_MS),
+  });
+  if (!res.ok) {
+    throw new Error(`DoH ${rrtype} lookup failed with HTTP ${res.status}`);
+  }
+  const body = (await res.json()) as DohResponse;
+  const answers = Array.isArray(body.Answer) ? (body.Answer as DohAnswer[]) : [];
+  const expectedType = rrtype === 'A' ? 1 : 28;
+  return answers
+    .filter((a) => a.type === expectedType && typeof a.data === 'string')
+    .map((a) => String(a.data).trim());
+}
+
+/**
+ * Send-time DNS/IP SSRF gate (Cloudflare Workers-safe via DoH).
+ * Resolves A and AAAA records for `hostname` and fails closed if DNS resolution
+ * fails, returns zero addresses, or resolves to any private/reserved/metadata IP.
+ */
+async function verifyPublicDnsResolution(urlString: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const hostname = new URL(urlString).hostname.toLowerCase().replace(/\.$/, '');
+  if (IPV4_LITERAL_RE.test(hostname)) {
+    return isBlockedIpv4(hostname)
+      ? { ok: false, reason: 'Blocked IPv4 literal' }
+      : { ok: true };
+  }
+
+  try {
+    const [aRecords, aaaaRecords] = await Promise.all([
+      queryDohRecords(hostname, 'A'),
+      queryDohRecords(hostname, 'AAAA'),
+    ]);
+
+    if (aRecords.length === 0 && aaaaRecords.length === 0) {
+      return { ok: false, reason: 'DNS resolution returned no A/AAAA records' };
+    }
+
+    for (const ip of aRecords) {
+      if (!IPV4_LITERAL_RE.test(ip) || isBlockedIpv4(ip)) {
+        return { ok: false, reason: `DNS resolved to blocked IPv4 address` };
+      }
+    }
+
+    for (const ip of aaaaRecords) {
+      if (isBlockedResolvedIpv6(ip)) {
+        return { ok: false, reason: `DNS resolved to blocked IPv6 address` };
+      }
+    }
+
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      reason: err instanceof Error ? err.message : 'DNS resolution failed',
+    };
+  }
+}
 
 export interface WebhookDispatchSummary {
   attempted: number;
@@ -97,6 +175,17 @@ export async function dispatchOrgWebhookEvent(
           endpointId,
           event,
           error: validated.error,
+        });
+        continue;
+      }
+
+      const dnsCheck = await verifyPublicDnsResolution(validated.url);
+      if (!dnsCheck.ok) {
+        log('warn', 'webhook.blocked_dns_skipped', {
+          orgId,
+          endpointId,
+          event,
+          reason: dnsCheck.reason,
         });
         continue;
       }

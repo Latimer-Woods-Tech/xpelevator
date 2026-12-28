@@ -336,8 +336,9 @@ describe('POST /api/integrations/call-to-drill', () => {
     expect(chatCompletionMock).not.toHaveBeenCalled();
 
     const dedupeSqlText = (sqlMock.mock.calls[1][0] as TemplateStringsArray).join('?');
-    expect(dedupeSqlText).toContain('JOIN job_titles jt ON jt.id = s.job_title_id');
-    expect(dedupeSqlText).toContain("bridgeCallId");
+    expect(dedupeSqlText).toContain('WHERE s.org_id =');
+    expect(dedupeSqlText).toContain('source_pack_id');
+    expect(dedupeSqlText).toContain('bridgeCallId');
 
     // Confirm no INSERT INTO scenarios was executed
     for (const call of sqlMock.mock.calls) {
