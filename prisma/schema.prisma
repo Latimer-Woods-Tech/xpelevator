@@ -34,6 +34,10 @@ model Organization {
   brandPrimaryColor String? @map("brand_primary_color")
   brandAccentColor  String? @map("brand_accent_color")
 
+  // Stripe Connect Express reseller account (V2-P1). Nullable until operator onboards.
+  stripeConnectAccountId      String? @map("stripe_connect_account_id")
+  stripeConnectChargesEnabled Boolean @default(false) @map("stripe_connect_charges_enabled")
+
   // Operator→client hierarchy (issue #16, Phase 4). A CLIENT org points at the
   // OPERATOR org that owns it; an OPERATOR org has many client children.
   // onDelete: Restrict matches the DB FK (an operator with live clients cannot
@@ -343,6 +347,19 @@ model ReadinessCertificate {
   @@index([orgId, issuedAt])
   @@index([userId, issuedAt])
   @@map("readiness_certificates")
+}
+
+model WebhookEndpoint {
+  id            String   @id @default(uuid())
+  orgId         String   @map("org_id")
+  url           String
+  signingSecret String   @map("signing_secret")
+  events        Json
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([orgId, active])
+  @@map("webhook_endpoints")
 }
 
 enum SimulationType {

@@ -26,12 +26,31 @@ describe('scenario-packs — starter library data', () => {
     expect(PACK_CATALOG_VERSION).toBe(2);
   });
 
-  it('ships all seven per-vertical packs with unique ids', () => {
-    expect(SCENARIO_PACKS).toHaveLength(7);
+  it('ships all eleven per-vertical packs with unique ids', () => {
+    expect(SCENARIO_PACKS).toHaveLength(11);
     const ids = SCENARIO_PACKS.map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);
     // slug shape — usable as a SKU stem / URL slug
     for (const id of ids) expect(id).toMatch(/^[a-z0-9-]+$/);
+  });
+
+  it('includes the four regulated vertical packs with 4 scenarios across CHAT, VOICE, and PHONE', () => {
+    const regulated: Array<{ id: string; role: string }> = [
+      { id: 'insurance-advisory-essentials', role: 'Licensed Advisor' },
+      { id: 'healthcare-front-desk', role: 'Patient Care Coordinator' },
+      { id: 'home-services-front-desk', role: 'Front-Desk Dispatcher' },
+      { id: 'compliant-retention-collections', role: 'Account Resolution Specialist' },
+    ];
+    for (const { id, role } of regulated) {
+      const pack = getScenarioPack(id);
+      expect(pack, `missing pack ${id}`).toBeDefined();
+      expect(pack?.jobTitle.name).toBe(role);
+      expect(pack?.scenarios).toHaveLength(4);
+      expect(new Set(pack?.scenarios.map((s) => s.type))).toEqual(new Set(['CHAT', 'VOICE', 'PHONE']));
+      expect(new Set(pack?.scenarios.map((s) => s.script.difficulty))).toEqual(
+        new Set(['easy', 'medium', 'hard']),
+      );
+    }
   });
 
   it('includes selfprime-practitioner-mastery with 4 scenarios across CHAT, VOICE, and PHONE', () => {
