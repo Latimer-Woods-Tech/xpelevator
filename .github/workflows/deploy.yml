@@ -727,9 +727,29 @@ jobs:
             echo "ℹ️  STRIPE_WEBHOOK_SECRET unset — skipping"
           fi
           if [ -n "${AUTH_GOOGLE_ID:-}" ] && [ -n "${AUTH_GOOGLE_SECRET:-}" ]; then
-            printf '%s' "$AUTH_GOOGLE_ID" | npx wrangler pages secret put AUTH_GOOGLE_ID --project-name="$CF_PROJECT"
-            printf '%s' "$AUTH_GOOGLE_SECRET" | npx wrangler pages secret put AUTH_GOOGLE_SECRET --project-name="$CF_PROJECT"
-            echo "✅ AUTH_GOOGLE_ID and AUTH_GOOGLE_SECRET pair set on Pages production"
+            (
+              umask 077
+              jq -n \
+                --arg gid "$AUTH_GOOGLE_ID" --arg gsec "$AUTH_GOOGLE_SECRET" \
+                '{deployment_configs:{production:{env_vars:{
+                   AUTH_GOOGLE_ID:{type:"secret_text",value:$gid},
+                   AUTH_GOOGLE_SECRET:{type:"secret_text",value:$gsec}
+                 }}}}' > /tmp/prod-google-oauth.json
+              code=$(curl -s -o /tmp/cf-google-resp.json -w '%{http_code}' -X PATCH \
+                "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects/${CF_PROJECT}" \
+                -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+                -H "Content-Type: application/json" \
+                --data @/tmp/prod-google-oauth.json || echo 000)
+              rm -f /tmp/prod-google-oauth.json
+              if [ "$code" != "200" ]; then
+                echo "::error::failed to atomically set Google OAuth pair (HTTP $code)"
+                jq -r '.errors // .' /tmp/cf-google-resp.json 2>/dev/null | head -c 400 || true
+                rm -f /tmp/cf-google-resp.json
+                exit 1
+              fi
+              rm -f /tmp/cf-google-resp.json
+            )
+            echo "✅ AUTH_GOOGLE_ID and AUTH_GOOGLE_SECRET pair atomically set on Pages production"
           else
             echo "ℹ️  AUTH_GOOGLE_ID/AUTH_GOOGLE_SECRET pair incomplete or unset — skipping both"
           fi
