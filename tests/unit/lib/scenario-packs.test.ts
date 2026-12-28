@@ -26,12 +26,31 @@ describe('scenario-packs — starter library data', () => {
     expect(PACK_CATALOG_VERSION).toBe(2);
   });
 
-  it('ships at least three per-vertical packs with unique ids', () => {
-    expect(SCENARIO_PACKS.length).toBeGreaterThanOrEqual(3);
+  it('ships all seven per-vertical packs with unique ids', () => {
+    expect(SCENARIO_PACKS).toHaveLength(7);
     const ids = SCENARIO_PACKS.map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);
     // slug shape — usable as a SKU stem / URL slug
     for (const id of ids) expect(id).toMatch(/^[a-z0-9-]+$/);
+  });
+
+  it('includes selfprime-practitioner-mastery with 4 scenarios across CHAT, VOICE, and PHONE', () => {
+    const pack = getScenarioPack('selfprime-practitioner-mastery');
+    expect(pack).toBeDefined();
+    expect(pack?.vertical).toBe('Practitioner & coaching (SelfPrime)');
+    expect(pack?.name).toBe('Practitioner Hard Conversations');
+    expect(pack?.jobTitle.name).toBe('Certified Practitioner');
+    expect(pack?.scenarios).toHaveLength(4);
+    expect(pack?.scenarios.map((s) => s.key)).toEqual([
+      'ethical-reading-framing',
+      'skeptical-first-client',
+      'pricing-and-boundary-hold',
+      'single-session-to-package',
+    ]);
+    const modalities = new Set(pack?.scenarios.map((s) => s.type));
+    expect(modalities).toEqual(new Set(['CHAT', 'VOICE', 'PHONE']));
+    const difficulties = new Set(pack?.scenarios.map((s) => s.script.difficulty));
+    expect(difficulties).toEqual(new Set(['easy', 'medium', 'hard']));
   });
 
   it('every pack has a role and non-empty operator-facing copy', () => {
@@ -212,10 +231,15 @@ describe('getPublicPackCatalog — hidden-mechanic boundary', () => {
     expect(serialised).not.toMatch(/customerObjective/);
     expect(serialised).not.toMatch(/hints/);
     expect(serialised).not.toMatch(/"script"/);
-    // Spot-check an actual persona/objective string is absent.
+    // Spot-check an actual persona/objective string is absent (including pack 7).
     const sample = SCENARIO_PACKS[0].scenarios[0].script;
     expect(serialised).not.toContain(sample.customerPersona);
     expect(serialised).not.toContain(sample.customerObjective);
+    const practitionerPack = getScenarioPack('selfprime-practitioner-mastery')!;
+    for (const s of practitionerPack.scenarios) {
+      expect(serialised).not.toContain(s.script.customerPersona);
+      expect(serialised).not.toContain(s.script.customerObjective);
+    }
   });
 
   it('exposes a browse-safe summary per scenario', () => {

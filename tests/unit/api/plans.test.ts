@@ -26,8 +26,20 @@ describe('GET /api/plans', () => {
       'voice',
       'phone',
     ]);
-    // Public payload must not carry pricing or internal wiring.
-    expect(body.currency).toBeNull();
+    // Public payload carries founder-approved wholesale pricing and omits internal wiring.
+    expect(body.currency).toBe('USD');
+    expect(body.platformFeeCents).toBe(0);
+    expect(
+      body.tiers.map((t: { id: string; wholesaleCents: number; monthlyMinuteCap: number | null }) => ({
+        id: t.id,
+        wholesaleCents: t.wholesaleCents,
+        monthlyMinuteCap: t.monthlyMinuteCap,
+      }))
+    ).toEqual([
+      { id: 'chat', wholesaleCents: 900, monthlyMinuteCap: null },
+      { id: 'voice', wholesaleCents: 1900, monthlyMinuteCap: 120 },
+      { id: 'phone', wholesaleCents: 3900, monthlyMinuteCap: 90 },
+    ]);
     expect(JSON.stringify(body)).not.toMatch(/stripeLookupKey/);
   });
 });

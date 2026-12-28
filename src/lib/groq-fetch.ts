@@ -2,8 +2,8 @@
  * Minimal Groq API client using fetch (Cloudflare Workers compatible)
  */
 
-import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { fallbackChain, isModelUnavailableError } from './model-fallback';
+import { getRuntimeEnv } from './runtime-env';
 import { log } from './log';
 
 export interface ChatMessage {
@@ -141,69 +141,124 @@ export class GroqApiError extends Error {
   }
 }
 
+const DEFAULT_GROQ_BASE_URL = 'https://api.groq.com/openai/v1';
+
+function normalizeBaseUrl(url: string): string {
+  return url.trim().replace(/\/+$/, '');
+}
+
+export interface CrossProviderFallback {
+  baseURL: string;
+  apiKey: string;
+  model: string;
+}
+
+export interface GroqFetchClientOptions {
+  baseURL?: string;
+  crossProviderFallback?: CrossProviderFallback;
+}
+
+interface CompletionTarget {
+  model: string;
+  baseURL: string;
+  apiKey: string;
+}
+
 export class GroqFetchClient {
   private apiKey: string;
-  private baseURL = 'https://api.groq.com/openai/v1';
+  private baseURL: string;
+  private crossProviderFallback?: CrossProviderFallback;
 
-  constructor(apiKey: string) {
+  constructor(apiKey: string, options?: GroqFetchClientOptions) {
     this.apiKey = apiKey;
+    const configuredBaseUrl = options?.baseURL ? normalizeBaseUrl(options.baseURL) : '';
+    this.baseURL = configuredBaseUrl || DEFAULT_GROQ_BASE_URL;
+
+    if (options?.crossProviderFallback) {
+      const fbUrl = normalizeBaseUrl(options.crossProviderFallback.baseURL);
+      const fbKey = options.crossProviderFallback.apiKey.trim();
+      const fbModel = options.crossProviderFallback.model.trim();
+      if (fbUrl && fbKey && fbModel) {
+        this.crossProviderFallback = { baseURL: fbUrl, apiKey: fbKey, model: fbModel };
+      }
+    }
   }
 
-  /**
-   * Walk the model-fallback chain for `request.model`, invoking `attempt` for
-   * each candidate. A {@link GroqApiError} in the "model unavailable" class
-   * (decommissioned / unknown id) advances to the next model in the chain (a
-   * `warn`-level `ai.model_fallback` line records the degradation for ops); any
-   * other error — auth, rate-limit, transport — throws immediately so it is
-   * never masked. When the chain is exhausted the last error propagates. Shared
-   * by both the buffered and streaming paths; the fallback for streaming is safe
-   * because a model-unavailable error is raised at connect time, before any
-   * token has been yielded.
-   */
-  private async withModelFallback<T>(
-    model: string,
-    attempt: (model: string) => Promise<T>,
-  ): Promise<T> {
-    const chain = fallbackChain(model);
+  private buildTargets(primaryModel: string): CompletionTarget[] {
+    const targets: CompletionTarget[] = fallbackChain(primaryModel).map((model) => ({
+      model,
+      baseURL: this.baseURL,
+      apiKey: this.apiKey,
+    }));
+
+    if (this.crossProviderFallback) {
+      targets.push({
+        model: this.crossProviderFallback.model,
+        baseURL: this.crossProviderFallback.baseURL,
+        apiKey: this.crossProviderFallback.apiKey,
+      });
+    }
+
+    return targets;
+  }
+
+  private async safeFetch(url: string, init: RequestInit): Promise<Response> {
+    try {
+      return await fetch(url, init);
+    } catch (error) {
+      throw error instanceof Error ? error : new Error(`Fetch failed: ${String(error)}`);
+    }
+  }
+
+  async chatCompletion(request: ChatCompletionRequest): Promise<ChatCompletionResponse> {
+    const targets = this.buildTargets(request.model);
     let lastError: unknown;
-    for (let i = 0; i < chain.length; i++) {
-      const candidate = chain[i];
+
+    for (let i = 0; i < targets.length; i++) {
+      const target = targets[i];
       try {
-        return await attempt(candidate);
+        const response = await this.safeFetch(`${target.baseURL}/chat/completions`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${target.apiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ ...request, model: target.model }),
+        });
+
+        if (!response.ok) {
+          throw new GroqApiError(response.status, await response.text());
+        }
+
+        const data = (await response.json()) as ChatCompletionResponse;
+        const content = data?.choices?.[0]?.message?.content;
+        const isEmpty = typeof content !== 'string' || content.trim().length === 0;
+
+        if (isEmpty && i < targets.length - 1) {
+          log('warn', 'ai.empty_completion_fallback', {
+            from: target.model,
+            to: targets[i + 1].model,
+          });
+          continue;
+        }
+
+        return data;
       } catch (error) {
         lastError = error;
         const canFallback =
           error instanceof GroqApiError &&
           error.isModelUnavailable &&
-          i < chain.length - 1;
+          i < targets.length - 1;
         if (!canFallback) throw error;
         log('warn', 'ai.model_fallback', {
-          from: candidate,
-          to: chain[i + 1],
-          status: (error as GroqApiError).status,
+          from: target.model,
+          to: targets[i + 1].model,
+          status: error.status,
         });
       }
     }
+
     throw lastError;
-  }
-
-  async chatCompletion(request: ChatCompletionRequest): Promise<ChatCompletionResponse> {
-    return this.withModelFallback(request.model, async (model) => {
-      const response = await fetch(`${this.baseURL}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${this.apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ ...request, model }),
-      });
-
-      if (!response.ok) {
-        throw new GroqApiError(response.status, await response.text());
-      }
-
-      return response.json() as Promise<ChatCompletionResponse>;
-    });
   }
 
   /**
@@ -214,7 +269,7 @@ export class GroqFetchClient {
    * {@link GroqApiError} on a non-OK response.
    */
   async listModels(): Promise<string[]> {
-    const response = await fetch(`${this.baseURL}/models`, {
+    const response = await this.safeFetch(`${this.baseURL}/models`, {
       headers: { 'Authorization': `Bearer ${this.apiKey}` },
     });
 
@@ -229,15 +284,18 @@ export class GroqFetchClient {
   }
 
   /**
-   * Open the streaming connection for one model, throwing a {@link GroqApiError}
+   * Open the streaming connection for one target, throwing a {@link GroqApiError}
    * on a non-OK response (before any byte is read, so the caller may safely try
    * a fallback model). Returns the live `Response` for the reader loop.
    */
-  private async openStream(request: ChatCompletionRequest, model: string): Promise<Response> {
-    const response = await fetch(`${this.baseURL}/chat/completions`, {
+  private async openStream(
+    request: ChatCompletionRequest,
+    target: CompletionTarget,
+  ): Promise<Response> {
+    const response = await this.safeFetch(`${target.baseURL}/chat/completions`, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${this.apiKey}`,
+        'Authorization': `Bearer ${target.apiKey}`,
         'Content-Type': 'application/json',
       },
       // `stream_options.include_usage` asks Groq to emit a terminal chunk (empty
@@ -245,7 +303,7 @@ export class GroqFetchClient {
       // metered without a second billable call (R-132, #155).
       body: JSON.stringify({
         ...request,
-        model,
+        model: target.model,
         stream: true,
         stream_options: { include_usage: true },
       }),
@@ -266,14 +324,10 @@ export class GroqFetchClient {
    * Max times to (re)open a streaming completion that CONNECTS (HTTP 200) but
    * yields ZERO content before `[DONE]`. A 200-with-empty-stream is NOT a 4xx
    * the model-fallback ladder classifies ({@link isModelUnavailableError}) — it
-   * is a transient Groq generation hiccup. On 2026-10-15 the realism model
-   * `openai/gpt-oss-120b` returned exactly this for ~18 min, taking every live
-   * customer turn down to the canned `CUSTOMER_TURN_FALLBACK` with no recourse
-   * (the ladder's only 120b substitute, `gpt-oss-20b`, was org-blocked), and
-   * opening alert #304 — while the same model answered normally minutes later.
-   * Reopening the SAME model once absorbs that blip; capped at 2 so a
-   * persistently-empty model cannot loop (it falls through to the caller's
-   * in-character fallback turn, behaviour unchanged once retries are exhausted).
+   * is a transient Groq generation hiccup (#304). Reopening the SAME model once
+   * absorbs that blip; if the model remains persistently empty (#349), the
+   * client falls back to the next model in `fallbackChain(request.model)` and
+   * finally to the optional cross-provider OpenAI-compatible fallback.
    */
   private static readonly MAX_STREAM_ATTEMPTS = 2;
 
@@ -291,103 +345,131 @@ export class GroqFetchClient {
       }
     };
 
-    for (let attempt = 1; attempt <= GroqFetchClient.MAX_STREAM_ATTEMPTS; attempt++) {
-      // Resolve the connection through the model-fallback ladder FIRST — the only
-      // point a substitute model is still safe (nothing has been yielded yet). A
-      // model-unavailable error here walks the ladder; any other non-OK class
-      // (auth/rate-limit/transport) throws unchanged, before the read loop.
-      const response = await this.withModelFallback(request.model, (model) =>
-        this.openStream(request, model),
-      );
+    const targets = this.buildTargets(request.model);
 
-      const reader = response.body!.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-      let yieldedContent = false;
+    for (let targetIdx = 0; targetIdx < targets.length; targetIdx++) {
+      const target = targets[targetIdx];
 
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
+      for (let attempt = 1; attempt <= GroqFetchClient.MAX_STREAM_ATTEMPTS; attempt++) {
+        let response: Response;
+        try {
+          response = await this.openStream(request, target);
+        } catch (error) {
+          const canFallback =
+            error instanceof GroqApiError &&
+            error.isModelUnavailable &&
+            targetIdx < targets.length - 1;
+          if (!canFallback) throw error;
+          log('warn', 'ai.model_fallback', {
+            from: target.model,
+            to: targets[targetIdx + 1].model,
+            status: error.status,
+          });
+          break;
+        }
 
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split('\n');
-          buffer = lines.pop() || '';
+        const reader = response.body!.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let yieldedContent = false;
+        let pendingWhitespace = '';
 
-          for (const line of lines) {
-            if (line.startsWith('data: ')) {
-              const data = line.substring(6).trim();
-              if (data === '[DONE]') continue;
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
 
-              try {
-                const parsed = JSON.parse(data);
-                const content = parsed.choices?.[0]?.delta?.content;
-                if (content) {
-                  yieldedContent = true;
-                  yield content;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            buffer = lines.pop() || '';
+
+            for (const line of lines) {
+              if (line.startsWith('data: ')) {
+                const data = line.substring(6).trim();
+                if (data === '[DONE]') continue;
+
+                try {
+                  const parsed = JSON.parse(data);
+                  const content = parsed.choices?.[0]?.delta?.content;
+                  if (typeof content === 'string' && content.length > 0) {
+                    if (!yieldedContent) {
+                      // Hold leading whitespace until at least one non-whitespace
+                      // token arrives so an all-whitespace stream switches cleanly
+                      // without leaking partial whitespace to the caller (#349).
+                      if (content.trim().length === 0) {
+                        pendingWhitespace += content;
+                      } else {
+                        yieldedContent = true;
+                        if (pendingWhitespace.length > 0) {
+                          yield pendingWhitespace;
+                          pendingWhitespace = '';
+                        }
+                        yield content;
+                      }
+                    } else {
+                      yield content;
+                    }
+                  }
+                  // The terminal usage chunk has empty `choices` + a token block
+                  // carried at top-level `usage` OR under `x_groq.usage`; surface
+                  // whichever is present via the sink without disturbing the
+                  // content stream (R-132, #155 — see pickStreamTokenUsage).
+                  const usage = pickStreamTokenUsage(parsed);
+                  if (usage) forwardUsage(usage);
+                } catch {
+                  // Skip unparseable lines
                 }
-                // The terminal usage chunk has empty `choices` + a token block
-                // carried at top-level `usage` OR under `x_groq.usage`; surface
-                // whichever is present via the sink without disturbing the
-                // content stream (R-132, #155 — see pickStreamTokenUsage).
-                const usage = pickStreamTokenUsage(parsed);
-                if (usage) forwardUsage(usage);
-              } catch {
-                // Skip unparseable lines
               }
             }
           }
+        } finally {
+          reader.releaseLock();
         }
-      } finally {
-        reader.releaseLock();
-      }
 
-      // Any content streamed → done (a partial stream is NOT retried: content
-      // was already yielded and reopening would duplicate it). A stream that
-      // connected but yielded nothing is the transient #304 empty-stream:
-      // reopen the SAME model once more, else fall through and return empty.
-      if (yieldedContent) return;
-      if (attempt < GroqFetchClient.MAX_STREAM_ATTEMPTS) {
-        log('warn', 'ai.stream_empty_retry', { model: request.model, attempt });
+        // Any non-whitespace content streamed → done (a partial stream is NOT
+        // retried: content was already yielded and reopening would duplicate it).
+        if (yieldedContent) return;
+
+        if (attempt < GroqFetchClient.MAX_STREAM_ATTEMPTS) {
+          log('warn', 'ai.stream_empty_retry', { model: target.model, attempt });
+        } else if (targetIdx < targets.length - 1) {
+          log('warn', 'ai.empty_stream_fallback', {
+            from: target.model,
+            to: targets[targetIdx + 1].model,
+          });
+        }
       }
     }
   }
 }
 
 /**
- * Get a Groq client with the API key resolved at REQUEST time.
- *
- * Why not process.env?
- * Next.js / webpack's DefinePlugin inlines process.env.* at BUILD time.
- * If the CI build sets GROQ_API_KEY to a dummy value the string gets baked
- * into the worker bundle and Groq returns 401 forever.
- *
- * getCloudflareContext().env is a runtime binding resolved by the CF Worker
- * runtime — never touched by webpack — so it always carries the real secret.
- * process.env is kept as a fallback so local `next dev` still works.
+ * Get a Groq client with credentials and optional gateway/fallback config
+ * resolved at REQUEST time via Cloudflare runtime bindings (with `process.env`
+ * fallback for local dev).
  */
 export function getGroqClient(): GroqFetchClient {
-  let apiKey: string | undefined;
-
-  // 1. Cloudflare runtime bindings (production) — NOT inlined at build time
-  try {
-    const { env } = getCloudflareContext();
-    apiKey = (env as Record<string, string | undefined>).GROQ_API_KEY;
-  } catch {
-    // Not in a CF Worker context (local dev) — fall through
-  }
-
-  // 2. process.env fallback for local development
-  if (!apiKey) {
-    apiKey = process.env.GROQ_API_KEY?.replace(/\r/g, '');
-  }
+  const apiKey = getRuntimeEnv('GROQ_API_KEY');
 
   // Reject obviously-wrong build-time placeholder injected by CI
   if (!apiKey || apiKey.startsWith('dummy-')) {
     throw new Error('GROQ_API_KEY is not available in this runtime environment');
   }
 
-  // Do NOT cache as a module-level singleton: always resolve the key fresh so
+  const baseURL = getRuntimeEnv('CF_AI_GATEWAY_URL');
+  const fallbackURL = getRuntimeEnv('LLM_FALLBACK_URL');
+  const fallbackApiKey = getRuntimeEnv('LLM_FALLBACK_API_KEY');
+  const fallbackModel = getRuntimeEnv('LLM_FALLBACK_MODEL');
+
+  const crossProviderFallback =
+    fallbackURL && fallbackApiKey && fallbackModel
+      ? { baseURL: fallbackURL, apiKey: fallbackApiKey, model: fallbackModel }
+      : undefined;
+
+  // Do NOT cache as a module-level singleton: always resolve config fresh so
   // CF secret rotation takes effect without redeployment.
-  return new GroqFetchClient(apiKey);
+  return new GroqFetchClient(apiKey, {
+    ...(baseURL ? { baseURL } : {}),
+    ...(crossProviderFallback ? { crossProviderFallback } : {}),
+  });
 }
