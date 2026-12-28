@@ -45,6 +45,7 @@ const PUBLIC_EXACT_ROUTES = [
   '/api/sandbox', // Public zero-login 60-second sandbox challenge — rate-limited, no tenant data or scripts
   '/api/auth/magic-link', // Passwordless sign-in request endpoint
   '/api/billing/webhook', // External billing webhook (has its own signature verification)
+  '/api/integrations/call-to-drill', // External call-to-drill bridge (enforces HMAC signature or ADMIN session in handler)
   '/api/plans', // Public seat-plan catalog for the operator pricing/signup surface — no secrets, no tenant data
   '/api/scenario-packs', // Public starter scenario-library catalog (operator inventory) — hidden-mechanic-safe, no scripts, no tenant data
   '/api/telnyx/webhook', // Has its own signature verification
@@ -54,16 +55,20 @@ const PUBLIC_EXACT_ROUTES = [
 //   - /api/auth      — NextAuth serves many paths under /api/auth/*
 //   - /api/branding  — public brand-safe fields (name/logo/colors, no tenant data)
 //   - /api/audition  — public candidate audition intake & 3-turn challenge (rate-limited, no scripts)
+//   - /api/embed     — public embeddable 3-turn practice widget API (rate-limited, no scripts)
 //   - /api/verify    — public read-only readiness certificate badge check (rate-limited, no PII)
 //   - /audition      — public candidate audition page
+//   - /embed         — public embeddable practice widget page
 //   - /verify        — public verifiable readiness certificate badge page
 // Note: `/api/auditions` (plural) and `/api/certificates` remain strictly authenticated!
 const PUBLIC_PREFIX_ROUTES = [
   '/api/auth',
   '/api/branding',
   '/api/audition',
+  '/api/embed',
   '/api/verify',
   '/audition',
+  '/embed',
   '/verify',
 ];
 
