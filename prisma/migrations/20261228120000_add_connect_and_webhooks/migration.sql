@@ -18,3 +18,6 @@ CREATE TABLE "webhook_endpoints" (
 
 -- CreateIndex
 CREATE INDEX "webhook_endpoints_org_id_active_idx" ON "webhook_endpoints"("org_id", "active");
+
+-- AddForeignKey
+ALTER TABLE "webhook_endpoints" ADD CONSTRAINT "webhook_endpoints_org_id_fkey" FOREIGN KEY ("org_id") REFERENCES "organizations"("id") ON DELETE CASCADE ON UPDATE CASCADE;

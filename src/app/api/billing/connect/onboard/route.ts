@@ -73,12 +73,24 @@ export async function POST(request: Request) {
         orgId,
         email: session.user.email ?? undefined,
       });
-      accountId = account.id;
-      await sql`
+      // Atomic conditional claim so concurrent onboard requests never overwrite.
+      const claimed = await sql`
         UPDATE organizations
-        SET stripe_connect_account_id = ${accountId}
-        WHERE id = ${orgId}
+        SET stripe_connect_account_id = ${account.id}
+        WHERE id = ${orgId} AND stripe_connect_account_id IS NULL
+        RETURNING stripe_connect_account_id as "stripeConnectAccountId"
       `;
+      if (claimed.length > 0 && claimed[0].stripeConnectAccountId) {
+        accountId = String(claimed[0].stripeConnectAccountId);
+      } else {
+        const winner = await sql`
+          SELECT stripe_connect_account_id as "stripeConnectAccountId"
+          FROM organizations
+          WHERE id = ${orgId}
+          LIMIT 1
+        `;
+        accountId = String(winner[0]?.stripeConnectAccountId ?? account.id);
+      }
     }
 
     const origin = new URL(request.url).origin;

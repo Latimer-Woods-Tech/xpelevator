@@ -71,7 +71,7 @@ export function buildScorm12ManifestXml(
     '      <file href="index.html" />',
     '    </resource>',
     '  </resources>',
-    `  <!-- ${description} -->`,
+    `  <!-- ${description.replace(/--/g, '- -')} -->`,
     '</manifest>',
   ].join('\n');
 }

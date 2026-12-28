@@ -72,6 +72,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Access denied' }, { status: 403 });
     }
 
+    // Enforce direct operator -> client hierarchy linkage (or self-checkout) so an
+    // admin governing multiple branches cannot mix one branch's Connect account with
+    // another branch's client organization.
+    if (clientOrgId !== operatorOrgId && clientTarget.parentOrgId !== operatorOrgId) {
+      return NextResponse.json(
+        { error: 'Client organization does not belong to this operator' },
+        { status: 403 }
+      );
+    }
+
     const tierId = typeof body.tierId === 'string' ? body.tierId.trim() : '';
     const tier = getSeatTier(tierId);
     if (!tier) {

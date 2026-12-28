@@ -120,7 +120,7 @@ describe('POST /api/billing/connect/onboard', () => {
     );
     sqlMock
       .mockResolvedValueOnce([{ stripeConnectAccountId: null }]) // SELECT
-      .mockResolvedValueOnce([]); // UPDATE
+      .mockResolvedValueOnce([{ stripeConnectAccountId: 'acct_new_1' }]); // atomic UPDATE RETURNING
     createConnectExpressAccountMock.mockResolvedValue({ id: 'acct_new_1' });
     createConnectAccountLinkMock.mockResolvedValue({
       url: 'https://connect.stripe.com/setup/e/acct_new_1',
@@ -317,10 +317,13 @@ describe('POST /api/billing/connect/checkout', () => {
     );
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toBe('no-store');
-    expect(await res.json()).toEqual({
-      sessionId: 'cs_reseller_99',
-      url: 'https://checkout.stripe.com/c/pay/cs_reseller_99',
-      split: expectedSplit,
+    const json = await res.json();
+    expect(json.sessionId).toBe('cs_reseller_99');
+    expect(json.url).toBe('https://checkout.stripe.com/c/pay/cs_reseller_99');
+    expect(json.split).toMatchObject({
+      totalChargeCents: 38000,
+      wholesaleTotalCents: 19000,
+      applicationFeePercent: 53.72,
     });
 
     expect(createResellerCheckoutSessionMock).toHaveBeenCalledWith(

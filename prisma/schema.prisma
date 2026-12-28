@@ -51,6 +51,7 @@ model Organization {
   scenarios   Scenario[]
   criteria    Criteria[]
   sessions    SimulationSession[]
+  webhooks    WebhookEndpoint[]
 
   @@index([parentOrgId])
   @@map("organizations")
@@ -350,13 +351,15 @@ model ReadinessCertificate {
 }
 
 model WebhookEndpoint {
-  id            String   @id @default(uuid())
-  orgId         String   @map("org_id")
+  id            String       @id @default(uuid())
+  orgId         String       @map("org_id")
   url           String
-  signingSecret String   @map("signing_secret")
+  signingSecret String       @map("signing_secret")
   events        Json
-  active        Boolean  @default(true)
-  createdAt     DateTime @default(now()) @map("created_at")
+  active        Boolean      @default(true)
+  createdAt     DateTime     @default(now()) @map("created_at")
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   @@index([orgId, active])
   @@map("webhook_endpoints")

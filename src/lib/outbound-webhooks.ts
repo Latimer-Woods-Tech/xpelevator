@@ -32,9 +32,15 @@ function isBlockedIpv4(host: string): boolean {
   if (a === 127) return true; // 127.0.0.0/8 loopback
   if (a === 10) return true; // 10.0.0.0/8 RFC1918
   if (a === 0) return true; // 0.0.0.0/8 unspecified
+  if (a === 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10 CGNAT & cloud metadata (e.g. 100.100.100.200)
   if (a === 169 && b === 254) return true; // 169.254.0.0/16 link-local / cloud metadata
   if (a === 192 && b === 168) return true; // 192.168.0.0/16 RFC1918
   if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12 RFC1918
+  if (a === 192 && b === 0 && (c === 0 || c === 2)) return true; // IETF protocol / TEST-NET-1
+  if (a === 198 && (b === 18 || b === 19)) return true; // 198.18.0.0/15 benchmarking
+  if (a === 198 && b === 51 && c === 100) return true; // TEST-NET-2
+  if (a === 203 && b === 0 && c === 113) return true; // TEST-NET-3
+  if (a >= 224) return true; // 224.0.0.0/4 multicast + 240.0.0.0/4 reserved
   return false;
 }
 
@@ -52,8 +58,8 @@ function isBlockedIpv6(host: string): boolean {
   ) {
     return true;
   }
-  // Unique Local Addresses (fc00::/7 → fc* / fd*) and Link-Local (fe80::/10)
-  if (lower.startsWith('fc') || lower.startsWith('fd')) return true;
+  // Unique Local (fc00::/7), Link-Local (fe80::/10), Multicast (ff00::/8)
+  if (lower.startsWith('fc') || lower.startsWith('fd') || lower.startsWith('ff')) return true;
   if (
     lower.startsWith('fe8') ||
     lower.startsWith('fe9') ||
@@ -62,8 +68,16 @@ function isBlockedIpv6(host: string): boolean {
   ) {
     return true;
   }
-  // IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1 or ::ffff:7f00:1)
-  if (lower.startsWith('::ffff:')) return true;
+  // IPv4-mapped (::ffff:), deprecated IPv4-compatible (::7f00: etc.), and NAT64 (64:ff9b::)
+  if (
+    lower.startsWith('::ffff:') ||
+    lower.startsWith('::7f') ||
+    lower.startsWith('::a') ||
+    lower.startsWith('::0a') ||
+    lower.startsWith('64:ff9b:')
+  ) {
+    return true;
+  }
   return false;
 }
 
@@ -78,15 +92,20 @@ function isBlockedHostname(hostname: string): boolean {
   ) {
     return true;
   }
+  // Reject pure integer/hex IPv4 obfuscation (e.g. 2130706433 or 0x7f000001)
+  if (/^(0x[0-9a-f]+|\d+)$/i.test(normalized)) return true;
   if (isBlockedIpv6(normalized)) return true;
   if (isBlockedIpv4(normalized)) return true;
   return false;
 }
 
 /**
- * Validate an operator-supplied outbound webhook destination against SSRF.
- * Requires HTTPS, forbids embedded credentials, and blocks localhost,
- * private/loopback/link-local IPv4 and IPv6 ranges, and internal TLDs.
+ * Validate an operator-supplied outbound webhook destination against SSRF at
+ * registration time. Requires HTTPS, forbids embedded credentials, and blocks
+ * localhost, internal TLDs, and all non-public IPv4/IPv6 ranges.
+ *
+ * NOTE: Any future delivery worker MUST ALSO enforce `redirect: 'error'` and
+ * egress/DNS IP validation at send time to prevent DNS rebinding and redirect SSRF.
  */
 export function validateWebhookUrl(rawUrl: unknown): WebhookUrlValidationResult {
   if (typeof rawUrl !== 'string' || rawUrl.trim().length === 0) {

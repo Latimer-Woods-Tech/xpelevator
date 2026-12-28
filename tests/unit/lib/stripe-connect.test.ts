@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   MIN_RETAIL_MARKUP_CENTS,
+  MAX_RETAIL_CENTS,
+  minimumRetailCentsForWholesale,
   calculateResellerSplitCents,
   createConnectExpressAccount,
   createConnectAccountLink,
@@ -8,31 +10,36 @@ import {
 } from '@/lib/stripe-connect';
 
 describe('calculateResellerSplitCents', () => {
-  it('computes totals, applicationFeePercent, and operator gross margin for valid inputs', () => {
+  it('computes totals, Stripe fee reserve, applicationFeePercent, and operator margin', () => {
     const split = calculateResellerSplitCents(1900, 3800, 10);
-    expect(split).toEqual({
-      totalChargeCents: 38000,
-      wholesaleTotalCents: 19000,
-      applicationFeePercent: 50,
-      operatorGrossMarginCents: 19000,
-    });
+    expect(split.totalChargeCents).toBe(38000);
+    expect(split.wholesaleTotalCents).toBe(19000);
+    expect(split.stripeFeeReservePerSeatCents).toBe(141);
+    expect(split.requiredPlatformPerSeatCents).toBe(2041);
+    expect(split.applicationFeePercent).toBe(53.72);
+    // Platform fee always covers >= wholesale + Stripe fee reserve without shortfall
+    expect(Math.floor((split.totalChargeCents * split.applicationFeePercent) / 100)).toBeGreaterThanOrEqual(
+      split.requiredPlatformPerSeatCents * 10
+    );
   });
 
-  it('allows retailCents at the exact minimum markup floor (wholesale + 200)', () => {
+  it('enforces minimum retail floor covering wholesale + Stripe fee + operator markup', () => {
     expect(MIN_RETAIL_MARKUP_CENTS).toBe(200);
-    const split = calculateResellerSplitCents(900, 1100, 5);
-    expect(split.totalChargeCents).toBe(5500);
-    expect(split.wholesaleTotalCents).toBe(4500);
-    expect(split.operatorGrossMarginCents).toBe(1000);
-    expect(split.applicationFeePercent).toBe(81.82);
+    const minChat = minimumRetailCentsForWholesale(900);
+    expect(() => calculateResellerSplitCents(900, minChat - 1, 5)).toThrow(/retailCents/i);
+    const split = calculateResellerSplitCents(900, minChat, 5);
+    expect(split.applicationFeePercent).toBeLessThanOrEqual(95);
+    expect(Math.floor((split.totalChargeCents * split.applicationFeePercent) / 100)).toBeGreaterThanOrEqual(
+      split.requiredPlatformPerSeatCents * 5
+    );
   });
 
-  it('clamps applicationFeePercent between 1 and 95', () => {
-    const highFee = calculateResellerSplitCents(10000, 10200, 1);
-    expect(highFee.applicationFeePercent).toBe(95);
-
-    const lowFee = calculateResellerSplitCents(100, 50000, 1);
-    expect(lowFee.applicationFeePercent).toBe(1);
+  it('rejects retailCents above MAX_RETAIL_CENTS or below phone fee ceiling', () => {
+    const minPhone = minimumRetailCentsForWholesale(3900);
+    expect(() => calculateResellerSplitCents(3900, 4100, 1)).toThrow(/retailCents/i);
+    const phoneSplit = calculateResellerSplitCents(3900, minPhone, 500);
+    expect(phoneSplit.applicationFeePercent).toBeLessThanOrEqual(95);
+    expect(() => calculateResellerSplitCents(900, MAX_RETAIL_CENTS + 1, 1)).toThrow(/exceed/i);
   });
 
   it('rejects retailCents below wholesale + MIN_RETAIL_MARKUP_CENTS', () => {
@@ -164,11 +171,10 @@ describe('createResellerCheckoutSession', () => {
 
     expect(result.id).toBe('cs_reseller_1');
     expect(result.url).toBe('https://checkout.stripe.com/c/pay/cs_reseller_1');
-    expect(result.split).toEqual({
+    expect(result.split).toMatchObject({
       totalChargeCents: 38000,
       wholesaleTotalCents: 19000,
-      applicationFeePercent: 50,
-      operatorGrossMarginCents: 19000,
+      applicationFeePercent: 53.72,
     });
 
     const [url, init] = mockFetch.mock.calls[0];
@@ -180,7 +186,7 @@ describe('createResellerCheckoutSession', () => {
     expect(body.get('line_items[0][price_data][recurring][interval]')).toBe('month');
     expect(body.get('line_items[0][quantity]')).toBe('10');
     expect(body.get('subscription_data[transfer_data][destination]')).toBe('acct_op_1');
-    expect(body.get('subscription_data[application_fee_percent]')).toBe('50');
+    expect(body.get('subscription_data[application_fee_percent]')).toBe('53.72');
     expect(body.get('subscription_data[metadata][orgId]')).toBe('org-client-1');
     expect(body.get('subscription_data[metadata][operatorOrgId]')).toBe('org-op-1');
     expect(body.get('subscription_data[metadata][tierId]')).toBe('voice');
