@@ -95,7 +95,8 @@ describe('POST /api/billing/webhook (Law 7 money hardening)', () => {
     // 1: SELECT webhook_events, 2: UPDATE organizations, 3: INSERT webhook_events
     expect(sqlMock).toHaveBeenCalledTimes(3);
     const updateQuery = (sqlMock.mock.calls[1][0] as TemplateStringsArray).join(' ');
-    expect(updateQuery).toContain("WHEN plan = 'ENTERPRISE' THEN 'ENTERPRISE'");
+    expect(updateQuery).toContain('::"OrgPlan"');
+    expect(updateQuery).toContain("WHEN plan = 'ENTERPRISE'::\"OrgPlan\" THEN 'ENTERPRISE'::\"OrgPlan\"");
     const insertQuery = (sqlMock.mock.calls[2][0] as TemplateStringsArray).join(' ');
     expect(insertQuery).toContain('INSERT INTO webhook_events');
     expect(recordAuditMock).toHaveBeenCalledWith(

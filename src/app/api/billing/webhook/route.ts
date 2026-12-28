@@ -70,10 +70,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ received: true, duplicate: true }, { status: 200 });
     }
 
-    if (event.type === 'checkout.session.completed') {
+    if (
+      event.type === 'checkout.session.completed' ||
+      event.type === 'checkout.session.async_payment_succeeded'
+    ) {
       const obj = event.data?.object;
       const paymentStatus = obj?.payment_status ?? null;
-      if (paymentStatus !== 'paid' && paymentStatus !== 'no_payment_required') {
+      if (
+        event.type === 'checkout.session.completed' &&
+        paymentStatus !== 'paid' &&
+        paymentStatus !== 'no_payment_required'
+      ) {
         log('warn', 'billing.webhook_unpaid_checkout', {
           eventId: event.id,
           paymentStatus,
@@ -95,14 +102,14 @@ export async function POST(request: Request) {
 
       const nextPlan = planForTierId(tierId);
 
-      // Monotonic upgrade: buying a lower tier (e.g. `chat` -> FREE) never
-      // silently downgrades an org that already holds PRO or ENTERPRISE.
+      // Monotonic upgrade with explicit Postgres "OrgPlan" enum casts on every
+      // CASE branch so Postgres never resolves the expression to `text`.
       await sql`
         UPDATE organizations
         SET plan = CASE
-          WHEN plan = 'ENTERPRISE' THEN 'ENTERPRISE'
-          WHEN plan = 'PRO' AND ${nextPlan} = 'FREE' THEN 'PRO'
-          ELSE ${nextPlan}
+          WHEN plan = 'ENTERPRISE'::"OrgPlan" THEN 'ENTERPRISE'::"OrgPlan"
+          WHEN plan = 'PRO'::"OrgPlan" AND ${nextPlan}::"OrgPlan" = 'FREE'::"OrgPlan" THEN 'PRO'::"OrgPlan"
+          ELSE ${nextPlan}::"OrgPlan"
         END
         WHERE id = ${orgId}
       `;
@@ -127,7 +134,7 @@ export async function POST(request: Request) {
       if (orgId) {
         await sql`
           UPDATE organizations
-          SET plan = 'FREE'
+          SET plan = 'FREE'::"OrgPlan"
           WHERE id = ${orgId}
         `;
         await recordAudit({
