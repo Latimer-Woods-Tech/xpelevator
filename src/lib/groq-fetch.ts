@@ -144,9 +144,24 @@ export class GroqApiError extends Error {
 }
 
 const DEFAULT_GROQ_BASE_URL = 'https://api.groq.com/openai/v1';
+const CF_AI_GATEWAY_ROOT_RE =
+  /^https:\/\/gateway\.ai\.cloudflare\.com\/v1\/[^/]+\/[^/]+$/i;
 
 function normalizeBaseUrl(url: string): string {
   return url.trim().replace(/\/+$/, '');
+}
+
+/**
+ * Normalize a Groq base URL. When given a bare Cloudflare AI Gateway root URL
+ * (`https://gateway.ai.cloudflare.com/v1/<account>/<gateway>`), append `/groq`
+ * so `/chat/completions` routes to the Groq provider endpoint instead of 404ing.
+ */
+function normalizeGroqBaseUrl(url: string): string {
+  const normalized = normalizeBaseUrl(url);
+  if (CF_AI_GATEWAY_ROOT_RE.test(normalized)) {
+    return `${normalized}/groq`;
+  }
+  return normalized;
 }
 
 export interface CrossProviderFallback {
@@ -173,7 +188,7 @@ export class GroqFetchClient {
 
   constructor(apiKey: string, options?: GroqFetchClientOptions) {
     this.apiKey = apiKey;
-    const configuredBaseUrl = options?.baseURL ? normalizeBaseUrl(options.baseURL) : '';
+    const configuredBaseUrl = options?.baseURL ? normalizeGroqBaseUrl(options.baseURL) : '';
     this.baseURL = configuredBaseUrl || DEFAULT_GROQ_BASE_URL;
 
     if (options?.crossProviderFallback) {

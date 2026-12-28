@@ -258,4 +258,35 @@ describe('Cross-provider OpenAI-compatible fallback', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(fetchMock.mock.calls[2][0]).toBe('https://api.openai.com/v1/chat/completions');
   });
+
+  it('appends /groq automatically when CF_AI_GATEWAY_URL is a bare Cloudflare AI Gateway root URL', async () => {
+    process.env.CF_AI_GATEWAY_URL = 'https://gateway.ai.cloudflare.com/v1/acct123/prime-self/';
+    fetchMock.mockResolvedValueOnce(completionResponse('Live via gateway', 'openai/gpt-oss-20b'));
+
+    const client = getGroqClient();
+    const res = await client.chatCompletion({
+      model: 'openai/gpt-oss-20b',
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+
+    expect(res.choices[0].message.content).toBe('Live via gateway');
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      'https://gateway.ai.cloudflare.com/v1/acct123/prime-self/groq/chat/completions',
+    );
+  });
+
+  it('does not double-append /groq when CF_AI_GATEWAY_URL already includes /groq', async () => {
+    process.env.CF_AI_GATEWAY_URL = 'https://gateway.ai.cloudflare.com/v1/acct123/prime-self/groq/';
+    fetchMock.mockResolvedValueOnce(completionResponse('Live via gateway', 'openai/gpt-oss-20b'));
+
+    const client = getGroqClient();
+    await client.chatCompletion({
+      model: 'openai/gpt-oss-20b',
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      'https://gateway.ai.cloudflare.com/v1/acct123/prime-self/groq/chat/completions',
+    );
+  });
 });
