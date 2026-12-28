@@ -292,7 +292,7 @@ jobs:
           [ -s "$IPA" ] || { echo "::error::Exported IPA missing"; exit 1; }
 
           if [ "$SKIP_UPLOAD" != "true" ]; then
-            xcrun altool --upload-app -t ios -f "$IPA" \
+            API_PRIVATE_KEYS_DIR="$RUNNER_TEMP/asc" xcrun altool --upload-app -t ios -f "$IPA" \
               --apiKey "$KEY_ID" \
               --apiIssuer "$ISSUER_ID"
           else
@@ -312,7 +312,11 @@ jobs:
           set -euo pipefail
           rm -rf "$RUNNER_TEMP/asc" "$HOME/.appstoreconnect" "$RUNNER_TEMP"/gha-creds-*.json \
             "${GOOGLE_APPLICATION_CREDENTIALS:-}" "${CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE:-}" "${GOOGLE_GHA_CREDS_PATH:-}"
-          if find "$RUNNER_TEMP" "$HOME/.appstoreconnect" \( -name 'AuthKey_*.p8' -o -name 'gha-creds-*.json' \) 2>/dev/null | grep -q .; then
+          SEARCH_DIRS=("$RUNNER_TEMP")
+          if [ -d "$HOME/.appstoreconnect" ]; then
+            SEARCH_DIRS+=("$HOME/.appstoreconnect")
+          fi
+          if find "${SEARCH_DIRS[@]}" \( -name 'AuthKey_*.p8' -o -name 'gha-creds-*.json' \) | grep -q .; then
             echo "::error::Sensitive ASC key or GCP credential file remained on disk"
             exit 1
           fi

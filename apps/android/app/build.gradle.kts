@@ -15,17 +15,20 @@ val hasReleaseSigning =
         releaseKeyAlias.isNotEmpty() &&
         releaseKeyPassword.isNotEmpty()
 
+val allowUnsignedRelease =
+    System.getenv("ANDROID_UNSIGNED_RELEASE")?.trim() == "true"
+
 val releaseTaskRequested = gradle.startParameter.taskNames.any { taskName ->
     taskName.contains("Release", ignoreCase = true)
 }
 
 if (releaseTaskRequested) {
-    if (!hasReleaseSigning) {
+    if (!hasReleaseSigning && !allowUnsignedRelease) {
         throw GradleException(
-            "Release build requires KEYSTORE_FILE, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD; debug signing fallback is forbidden."
+            "Release build requires KEYSTORE_FILE, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD (or ANDROID_UNSIGNED_RELEASE=true for the isolated unsigned build job); debug signing fallback is forbidden."
         )
     }
-    if (!file(releaseKeystorePath).isFile) {
+    if (hasReleaseSigning && !file(releaseKeystorePath).isFile) {
         throw GradleException("Release keystore file does not exist: $releaseKeystorePath")
     }
 }
@@ -38,10 +41,13 @@ gradle.taskGraph.whenReady {
                 task.name.startsWith("sign"))
     }
     if (executingReleasePackaging) {
-        if (!hasReleaseSigning || !file(releaseKeystorePath).isFile) {
+        if (!allowUnsignedRelease && (!hasReleaseSigning || !file(releaseKeystorePath).isFile)) {
             throw GradleException(
-                "Release packaging task requires a valid release keystore; debug signing fallback is forbidden."
+                "Release packaging task requires a valid release keystore (or ANDROID_UNSIGNED_RELEASE=true); debug signing fallback is forbidden."
             )
+        }
+        if (hasReleaseSigning && !file(releaseKeystorePath).isFile) {
+            throw GradleException("Release keystore file does not exist: $releaseKeystorePath")
         }
     }
 }

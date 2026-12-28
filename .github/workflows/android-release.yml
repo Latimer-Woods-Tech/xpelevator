@@ -1,4 +1,4 @@
-name: Android Release (Signed Play AAB)
+name: Android Release (Zero-OIDC 2-Job)
 
 on:
   workflow_dispatch:
@@ -39,18 +39,20 @@ permissions:
   contents: read
 
 jobs:
-  release:
-    name: Build & Sign Play AAB
+  build:
+    name: Build Unsigned Play AAB (Zero-OIDC)
     if: github.ref == 'refs/heads/main'
     permissions:
       contents: read
-      id-token: write
     # hosted-runner-justified: Android SDK build tools require x86_64
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
       run:
         shell: bash
+    outputs:
+      version_name: ${{ steps.version.outputs.VERSION_NAME }}
+      version_code: ${{ steps.version.outputs.VERSION_CODE }}
 
     steps:
       - name: Enforce main ref and expected_sha guard
@@ -86,8 +88,6 @@ jobs:
           fi
           echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_OUTPUT"
-          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
-          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
 
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -96,54 +96,6 @@ jobs:
 
       - name: Validate release rail contract
         run: node --test scripts/native-release-rails.test.mjs
-
-      - name: Authenticate to GCP via WIF
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
-        with:
-          workload_identity_provider: projects/891842778224/locations/global/workloadIdentityPools/github-factory/providers/github
-          service_account: factory-sa@factory-495015.iam.gserviceaccount.com
-
-      - name: Set up gcloud
-        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
-
-      - name: Fetch release signing material from GCP Secret Manager and revoke GCP credentials
-        env:
-          SKIP_UPLOAD: ${{ inputs.skip_upload }}
-        run: |
-          set -euo pipefail
-          umask 077
-          KS="$RUNNER_TEMP/release.jks"
-          PLAY_SA="$RUNNER_TEMP/play-sa.json"
-
-          gcloud secrets versions access 1 --secret=xpelevator-android-keystore-b64 --project=factory-495015 --quiet \
-            | tr -d '\r\357\273\277' | base64 -d > "$KS"
-          chmod 600 "$KS"
-          PW="$(gcloud secrets versions access 1 --secret=xpelevator-android-keystore-password --project=factory-495015 --quiet | tr -d '\r\n\357\273\277')"
-          [ -s "$KS" ] && [ -n "$PW" ] || { echo "::error::Android release keystore or password missing"; exit 1; }
-          echo "::add-mask::$PW"
-
-          if [ "$SKIP_UPLOAD" != "true" ]; then
-            gcloud secrets versions access 1 --secret=GOOGLE_PLAY_SERVICE_ACCOUNT_JSON --project=factory-495015 --quiet \
-              | sed $'1s/^\xEF\xBB\xBF//' > "$PLAY_SA"
-            chmod 600 "$PLAY_SA"
-            [ -s "$PLAY_SA" ] || { echo "::error::GOOGLE_PLAY_SERVICE_ACCOUNT_JSON missing"; exit 1; }
-          fi
-
-          # Immediately revoke and unset GCP credentials before running Gradle
-          gcloud auth revoke --all --quiet || true
-          rm -f "${GOOGLE_APPLICATION_CREDENTIALS:-}" "${CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE:-}" "${GOOGLE_GHA_CREDS_PATH:-}" "$RUNNER_TEMP"/gha-creds-*.json
-          unset GOOGLE_APPLICATION_CREDENTIALS CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE GOOGLE_GHA_CREDS_PATH
-          {
-            echo "GOOGLE_APPLICATION_CREDENTIALS="
-            echo "CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE="
-            echo "GOOGLE_GHA_CREDS_PATH="
-            echo "KEYSTORE_FILE=$KS"
-            echo "KEY_ALIAS=xpelevator-upload"
-          } >> "$GITHUB_ENV"
-          {
-            printf 'KEYSTORE_PASSWORD<<__XP_SECRET_EOF__\n%s\n__XP_SECRET_EOF__\n' "$PW"
-            printf 'KEY_PASSWORD<<__XP_SECRET_EOF__\n%s\n__XP_SECRET_EOF__\n' "$PW"
-          } >> "$GITHUB_ENV"
 
       - name: Set up JDK 17
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
@@ -161,28 +113,146 @@ jobs:
         with:
           gradle-version: '8.14.3'
 
-      - name: Run unit tests and build signed Play AAB
+      - name: Run unit tests and build unsigned Play AAB
         working-directory: apps/android
         env:
           VERSION_NAME: ${{ steps.version.outputs.VERSION_NAME }}
           VERSION_CODE: ${{ steps.version.outputs.VERSION_CODE }}
+          ANDROID_UNSIGNED_RELEASE: 'true'
         run: |
           set -euo pipefail
           gradle testDebugUnitTest bundleRelease --no-daemon \
             -PversionName="$VERSION_NAME" \
             -PversionCode="$VERSION_CODE"
+          AAB="$(find app/build/outputs/bundle/release -name '*.aab' | head -n 1)"
+          [ -s "$AAB" ] || { echo "::error::Unsigned AAB missing"; exit 1; }
+          cp "$AAB" "$RUNNER_TEMP/xpelevator-unsigned.aab"
 
-      - name: Verify signed AAB
-        id: aab
-        working-directory: apps/android
+      - name: Upload unsigned AAB artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: xpelevator-android-unsigned-aab
+          path: ${{ runner.temp }}/xpelevator-unsigned.aab
+          retention-days: 7
+
+  sign:
+    name: Sign & Upload Play AAB (WIF-Isolated)
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
+    # hosted-runner-justified: Android AAB jarsigner signing and Play Store upload
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Enforce main ref and expected_sha guard
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
         run: |
           set -euo pipefail
-          AAB="$(find app/build/outputs/bundle/release -name '*.aab' | head -n 1)"
-          [ -s "$AAB" ] || { echo "::error::Signed AAB missing"; exit 1; }
-          jarsigner -verify "$AAB" | grep -q "jar verified"
-          cp "$AAB" "$RUNNER_TEMP/xpelevator-release.aab"
-          echo "sha256=$(sha256sum "$RUNNER_TEMP/xpelevator-release.aab" | cut -d' ' -f1)"
-          echo "path=$RUNNER_TEMP/xpelevator-release.aab" >> "$GITHUB_OUTPUT"
+          [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "::error::Android release requires refs/heads/main (got $GITHUB_REF)"; exit 1; }
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::expected_sha must be 40 lowercase hex characters"; exit 1; }
+          [ "$EXPECTED_SHA" = "$GITHUB_SHA" ] || { echo "::error::GITHUB_SHA ($GITHUB_SHA) does not match expected_sha ($EXPECTED_SHA)"; exit 1; }
+
+      - name: Download unsigned AAB artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: xpelevator-android-unsigned-aab
+          path: ${{ runner.temp }}/unsigned
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Authenticate to GCP via WIF
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: projects/891842778224/locations/global/workloadIdentityPools/github-factory/providers/github
+          service_account: factory-sa@factory-495015.iam.gserviceaccount.com
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: Fetch release signing material, revoke GCP credentials, sign and verify AAB
+        id: aab
+        env:
+          SKIP_UPLOAD: ${{ inputs.skip_upload }}
+        run: |
+          set -euo pipefail
+          umask 077
+          KS="$RUNNER_TEMP/release.jks"
+          PLAY_SA="$RUNNER_TEMP/play-sa.json"
+          cleanup() {
+            rm -f "$KS" \
+              "${GOOGLE_APPLICATION_CREDENTIALS:-}" \
+              "${CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE:-}" \
+              "${GOOGLE_GHA_CREDS_PATH:-}" \
+              "$RUNNER_TEMP"/gha-creds-*.json
+            unset PW || true
+          }
+          trap cleanup EXIT
+
+          gcloud secrets versions access 1 --secret=xpelevator-android-keystore-b64 --project=factory-495015 --quiet \
+            | tr -d '\r\357\273\277' | base64 -d > "$KS"
+          chmod 600 "$KS"
+          PW="$(gcloud secrets versions access 1 --secret=xpelevator-android-keystore-password --project=factory-495015 --quiet | tr -d '\r\n\357\273\277')"
+          [ -s "$KS" ] && [ -n "$PW" ] || { echo "::error::Android release keystore or password missing"; exit 1; }
+          echo "::add-mask::$PW"
+
+          if [ "$SKIP_UPLOAD" != "true" ]; then
+            gcloud secrets versions access 1 --secret=GOOGLE_PLAY_SERVICE_ACCOUNT_JSON --project=factory-495015 --quiet \
+              | sed $'1s/^\xEF\xBB\xBF//' > "$PLAY_SA"
+            chmod 600 "$PLAY_SA"
+            [ -s "$PLAY_SA" ] || { echo "::error::GOOGLE_PLAY_SERVICE_ACCOUNT_JSON missing"; exit 1; }
+          fi
+
+          # Immediately revoke and unset GCP credentials before signing
+          gcloud auth revoke --all --quiet || true
+          rm -f "${GOOGLE_APPLICATION_CREDENTIALS:-}" "${CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE:-}" "${GOOGLE_GHA_CREDS_PATH:-}" "$RUNNER_TEMP"/gha-creds-*.json
+          unset GOOGLE_APPLICATION_CREDENTIALS CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE GOOGLE_GHA_CREDS_PATH
+          {
+            echo "GOOGLE_APPLICATION_CREDENTIALS="
+            echo "CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE="
+            echo "GOOGLE_GHA_CREDS_PATH="
+          } >> "$GITHUB_ENV"
+
+          UNSIGNED_AAB="$(find "$RUNNER_TEMP/unsigned" -name '*.aab' | head -n 1)"
+          [ -s "$UNSIGNED_AAB" ] || { echo "::error::Unsigned AAB missing"; exit 1; }
+          SIGNED_AAB="$RUNNER_TEMP/xpelevator-release.aab"
+          cp "$UNSIGNED_AAB" "$SIGNED_AAB"
+
+          export PW
+          jarsigner \
+            -keystore "$KS" \
+            -storepass:env PW \
+            -keypass:env PW \
+            -sigalg SHA256withRSA \
+            -digestalg SHA-256 \
+            "$SIGNED_AAB" \
+            xpelevator-upload
+          unset PW
+          rm -f "$KS"
+
+          set +e
+          VERIFY_OUT="$(jarsigner -verify -strict "$SIGNED_AAB" 2>&1)"
+          VERIFY_RC=$?
+          set -e
+          echo "$VERIFY_OUT"
+          if [ "$VERIFY_RC" -ne 0 ] && [ "$VERIFY_RC" -ne 4 ]; then
+            echo "::error::jarsigner -verify -strict failed with exit code $VERIFY_RC"
+            exit "$VERIFY_RC"
+          fi
+          echo "$VERIFY_OUT" | grep -q "jar verified"
+
+          echo "sha256=$(sha256sum "$SIGNED_AAB" | cut -d' ' -f1)"
+          echo "path=$SIGNED_AAB" >> "$GITHUB_OUTPUT"
 
       - name: Upload signed AAB artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -200,7 +270,7 @@ jobs:
           releaseFiles: ${{ steps.aab.outputs.path }}
           track: ${{ inputs.track }}
           status: completed
-          releaseName: v${{ steps.version.outputs.VERSION_NAME }}
+          releaseName: v${{ needs.build.outputs.version_name }}
 
       - name: Remove keystore and credentials
         if: always()

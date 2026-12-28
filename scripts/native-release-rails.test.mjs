@@ -262,23 +262,62 @@ export function validateAndroidReleaseWorkflow(yamlText) {
   assertNoCapacitorOrLegacyWrappers(yamlText, 'android-release.yml');
   assertNoExpressionInRunBlocks(yamlText, 'android-release.yml');
 
-  const jobNames = Object.keys(jobs);
-  assert.ok(jobNames.length >= 1, 'android-release.yml: must define a release job');
-  for (const jobName of jobNames) {
+  assert.deepEqual(
+    Object.keys(jobs),
+    ['build', 'sign'],
+    'android-release.yml: must have exact 2-job Zero-OIDC architecture [build, sign]',
+  );
+
+  for (const jobName of ['build', 'sign']) {
     const job = jobs[jobName];
     assert.match(job, /if:\s*github\.ref\s*==\s*'refs\/heads\/main'/, `${jobName}: must gate on github.ref == refs/heads/main`);
     assert.equal(/secrets\.|secrets\[/i.test(job), false, `${jobName}: must have ZERO secrets.* or secrets[*]`);
     assert.equal(/credentials_json/i.test(job), false, `${jobName}: must have ZERO credentials_json`);
-    assertCheckoutHasPersistCredentialsFalse(job, jobName);
     assertMainRefAndExpectedShaGuard(job, jobName);
   }
 
-  assert.match(yamlText, /VERSION_NAME:\s*\$\{\{\s*inputs\.version_name\s*\}\}/, 'android-release.yml: VERSION_NAME must be passed via env:');
-  assert.match(yamlText, /\^\[0-9\]\+\\\.\[0-9\]\+\\\.\[0-9\]\+\$/, 'android-release.yml: VERSION_NAME must be semver-validated');
-  assert.match(yamlText, /umask\s+077/, 'android-release.yml: must set umask 077');
-  assert.match(yamlText, /chmod\s+600\s+"\$KS"|chmod\s+600\s+"\$RUNNER_TEMP\/release\.jks"/, 'android-release.yml: must chmod 600 $RUNNER_TEMP/release.jks');
-  assert.match(yamlText, /if:\s*always\(\)[\s\S]*rm\s+-f[^\n]*\$RUNNER_TEMP\/release\.jks/, 'android-release.yml: must clean up $RUNNER_TEMP/release.jks under if: always()');
-  assert.match(yamlText, /testDebugUnitTest\s+bundleRelease\s+--no-daemon/, 'android-release.yml: must run gradle testDebugUnitTest bundleRelease --no-daemon');
+  // build job invariants (Zero-OIDC, unsigned AAB)
+  const build = jobs.build;
+  assert.match(build, /contents:\s*read/, 'build: must declare contents: read');
+  assert.equal(/id-token/i.test(build), false, 'build: must have zero id-token permissions');
+  assert.equal(/google-github-actions\/auth/.test(build), false, 'build: must not use google-github-actions/auth');
+  assertCheckoutHasPersistCredentialsFalse(build, 'build');
+  assert.match(build, /VERSION_NAME:\s*\$\{\{\s*inputs\.version_name\s*\}\}/, 'build: VERSION_NAME must be passed via env:');
+  assert.match(build, /\^\[0-9\]\+\\\.\[0-9\]\+\\\.\[0-9\]\+\$/, 'build: VERSION_NAME must be semver-validated');
+  assert.match(build, /ANDROID_UNSIGNED_RELEASE:\s*['"]?true['"]?/, 'build: must explicitly set ANDROID_UNSIGNED_RELEASE=true');
+  assert.match(build, /testDebugUnitTest\s+bundleRelease\s+--no-daemon/, 'build: must run gradle testDebugUnitTest bundleRelease --no-daemon');
+
+  // sign job invariants (WIF-isolated, zero checkout, zero gradle)
+  const sign = jobs.sign;
+  assert.match(sign, /needs:\s*build/, 'sign: must depend on build');
+  assert.match(sign, /id-token:\s*write/, 'sign: must grant id-token: write');
+  assert.equal(/actions\/checkout/.test(sign), false, 'sign: must NOT run actions/checkout');
+  assert.equal(/\bgradle\b/i.test(sign), false, 'sign: must NOT run gradle');
+  assert.match(sign, /uses:\s*google-github-actions\/auth@/, 'sign: must authenticate with google-github-actions/auth');
+  assert.match(sign, /workload_identity_provider:\s*projects\/\d+\/locations\/global\/workloadIdentityPools\//, 'sign: must specify workload_identity_provider');
+  assert.match(sign, /service_account:\s*[^\s]+@[^\s]+\.iam\.gserviceaccount\.com/, 'sign: must specify service_account');
+  assert.equal(/secrets\s+versions\s+access\s+latest/.test(sign), false, 'sign: must NOT fetch unpinned latest secret versions');
+  assert.match(sign, /gcloud\s+secrets\s+versions\s+access\s+[0-9]+\s+/, 'sign: must fetch pinned numeric GCP SM versions');
+  assert.match(sign, /umask\s+077/, 'sign: must set umask 077');
+  assert.match(sign, /chmod\s+600\s+"\$KS"|chmod\s+600\s+"\$RUNNER_TEMP\/release\.jks"/, 'sign: must chmod 600 $RUNNER_TEMP/release.jks');
+  assert.match(sign, /trap\s+[^\n]*\bEXIT\b/, 'sign: must install EXIT trap');
+
+  const signRunLines = extractRunBlocks(sign)
+    .join('\n')
+    .split('\n')
+    .filter((line) => !/^\s*#/.test(line))
+    .join('\n');
+  const revokeIdx = signRunLines.search(/gcloud\s+auth\s+revoke\b/);
+  const unsetIdx = signRunLines.search(/unset\s+[^\n]*GOOGLE_APPLICATION_CREDENTIALS/);
+  const jarsignerIdx = signRunLines.search(/jarsigner\b/);
+  assert.ok(revokeIdx !== -1, 'sign: must revoke GCP auth credentials');
+  assert.ok(unsetIdx !== -1, 'sign: must unset GOOGLE_APPLICATION_CREDENTIALS');
+  assert.ok(jarsignerIdx !== -1, 'sign: must sign AAB with jarsigner');
+  assert.ok(revokeIdx < jarsignerIdx && unsetIdx < jarsignerIdx, 'sign: must revoke and unset GCP credentials BEFORE jarsigner');
+
+  assert.match(sign, /jarsigner[\s\S]*-sigalg\s+SHA256withRSA[\s\S]*-digestalg\s+SHA-256/, 'sign: must sign with SHA256withRSA / SHA-256');
+  assert.match(sign, /jarsigner\s+-verify\s+-strict\b/, 'sign: must verify signed AAB with jarsigner -verify -strict');
+  assert.match(sign, /if:\s*always\(\)[\s\S]*rm\s+-f[^\n]*\$RUNNER_TEMP\/release\.jks/, 'sign: must clean up $RUNNER_TEMP/release.jks under if: always()');
 }
 
 export function validateAndroidBuildGradle(gradleText) {
@@ -394,6 +433,28 @@ test('mutation: rejects OIDC (id-token: write) on archive job', () => {
   );
   assert.notEqual(mutated, iosWorkflow);
   assert.throws(() => validateIosReleaseWorkflow(mutated), /zero id-token/);
+});
+
+test('mutation: rejects OIDC on Android build job and checkout/gradle on Android sign job', () => {
+  const buildWithOidc = androidWorkflow.replace(
+    '  build:\n    name: Build Unsigned Play AAB (Zero-OIDC)\n    if: github.ref == \'refs/heads/main\'\n    permissions:\n      contents: read',
+    '  build:\n    name: Build Unsigned Play AAB (Zero-OIDC)\n    if: github.ref == \'refs/heads/main\'\n    permissions:\n      contents: read\n      id-token: write',
+  );
+  assert.notEqual(buildWithOidc, androidWorkflow);
+  assert.throws(() => validateAndroidReleaseWorkflow(buildWithOidc), /zero id-token/);
+
+  const signWithCheckout = androidWorkflow.replace(
+    '      - name: Download unsigned AAB artifact',
+    '      - name: Checkout\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n      - name: Download unsigned AAB artifact',
+  );
+  assert.throws(() => validateAndroidReleaseWorkflow(signWithCheckout), /must NOT run actions\/checkout/);
+
+  const signWithGradle = androidWorkflow.replace(
+    '      - name: Download unsigned AAB artifact',
+    '      - name: Run gradle\n        run: gradle --version\n      - name: Download unsigned AAB artifact',
+  );
+  assert.notEqual(signWithGradle, androidWorkflow);
+  assert.throws(() => validateAndroidReleaseWorkflow(signWithGradle), /must NOT run gradle/);
 });
 
 test('mutation: rejects secrets.* and secrets[*] in signed job', () => {
