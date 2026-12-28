@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { enforceRateLimit } from '@/lib/rate-limit';
 import { getGroqClient, type ChatMessage } from '@/lib/groq-fetch';
+import { CUSTOMER_MODEL_FAST } from '@/lib/ai';
 import {
   SANDBOX_MAX_TURNS,
   SANDBOX_MAX_MESSAGE_CHARS,
@@ -13,7 +14,7 @@ import {
   type SandboxMessage,
 } from '@/lib/sandbox';
 
-const SANDBOX_MODEL = 'llama-3.3-70b-versatile';
+const SANDBOX_MODEL = CUSTOMER_MODEL_FAST;
 
 function isValidHistory(input: unknown): input is SandboxMessage[] {
   if (!Array.isArray(input)) return false;
@@ -109,6 +110,7 @@ export async function POST(request: NextRequest) {
       messages: chatMessages,
       temperature: 0.7,
       max_tokens: 160,
+      reasoning_effort: 'low',
     });
 
     const content = completion?.choices?.[0]?.message?.content?.trim();

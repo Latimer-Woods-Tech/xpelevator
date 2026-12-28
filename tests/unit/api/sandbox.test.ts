@@ -13,6 +13,8 @@ vi.mock('@/lib/groq-fetch', () => ({
 
 import { POST } from '@/app/api/sandbox/route';
 import { enforceRateLimit } from '@/lib/rate-limit';
+import { getGroqClient } from '@/lib/groq-fetch';
+import { CUSTOMER_MODEL_FAST } from '@/lib/ai';
 
 function makeRequest(body: unknown): NextRequest {
   return new NextRequest(new URL('http://localhost/api/sandbox'), {
@@ -125,5 +127,30 @@ describe('POST /api/sandbox', () => {
       })
     );
     expect(longHistRes.status).toBe(400);
+  });
+
+  it('calls CUSTOMER_MODEL_FAST with reasoning_effort: low when Groq is available', async () => {
+    const chatCompletion = vi.fn().mockResolvedValue({
+      choices: [{ message: { content: 'Live customer pushback from active model.' } }],
+    });
+    vi.mocked(getGroqClient).mockReturnValueOnce({ chatCompletion } as never);
+
+    const res = await POST(
+      makeRequest({
+        scenarioId: 'angry-churn',
+        history: [],
+        message: 'I hear your frustration about the two outages. Let me pull up your account right now.',
+      })
+    );
+
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.reply).toBe('Live customer pushback from active model.');
+    expect(chatCompletion).toHaveBeenCalledWith(
+      expect.objectContaining({
+        model: CUSTOMER_MODEL_FAST,
+        reasoning_effort: 'low',
+      })
+    );
   });
 });
