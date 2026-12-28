@@ -357,4 +357,31 @@ describe('POST /api/integrations/call-to-drill', () => {
     expect(json.scenarioId).toBe('scen-existing-99');
     expect(json.drillUrl).toBe('https://xpelevator.com/simulate/scen-existing-99');
   });
+
+  it('handles concurrent ON CONFLICT race atomically via DO UPDATE RETURNING (xmax <> 0)', async () => {
+    getRuntimeEnvMock.mockImplementation((key: string) =>
+      key === 'CALL_TO_DRILL_WEBHOOK_SECRET' ? WEBHOOK_SECRET : undefined
+    );
+
+    sqlMock
+      .mockResolvedValueOnce([{ id: 'org-valid-1' }]) // org existence check
+      .mockResolvedValueOnce([]) // fast-path lookup misses during concurrent race
+      .mockResolvedValueOnce([{ id: 'jt-1' }]) // job title
+      .mockResolvedValueOnce([{ id: 'scen-concurrent-winner', deduplicated: true }]); // ON CONFLICT DO UPDATE
+
+    const raw = JSON.stringify({ ...validPayload, save: true, orgId: 'org-valid-1' });
+    const sig = await signCallBridgePayload(raw, WEBHOOK_SECRET);
+    const res = await POST(makeRequest(raw, { 'x-xpe-signature': sig }));
+
+    expect(res.status).toBe(200);
+    const upsertSql = (sqlMock.mock.calls[3][0] as TemplateStringsArray).join('?');
+    expect(upsertSql).toContain('ON CONFLICT (org_id, source_pack_id, source_scenario_key)');
+    expect(upsertSql).toContain('DO UPDATE SET');
+    expect(upsertSql).toContain('xmax <> 0');
+
+    const json = (await res.json()) as { saved: boolean; deduplicated?: boolean; scenarioId: string };
+    expect(json.saved).toBe(true);
+    expect(json.deduplicated).toBe(true);
+    expect(json.scenarioId).toBe('scen-concurrent-winner');
+  });
 });

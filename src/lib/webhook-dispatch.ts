@@ -179,17 +179,6 @@ export async function dispatchOrgWebhookEvent(
         continue;
       }
 
-      const dnsCheck = await verifyPublicDnsResolution(validated.url);
-      if (!dnsCheck.ok) {
-        log('warn', 'webhook.blocked_dns_skipped', {
-          orgId,
-          endpointId,
-          event,
-          reason: dnsCheck.reason,
-        });
-        continue;
-      }
-
       const secret =
         typeof ep.secret === 'string' && ep.secret.length > 0
           ? ep.secret
@@ -219,10 +208,27 @@ export async function dispatchOrgWebhookEvent(
       const signature = await signOutboundWebhookPayload(rawBody, secret);
 
       let delivered = false;
+      let blockedByDns = false;
       let lastStatus: number | undefined;
       let lastError: unknown;
 
       for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+        // Re-validate DNS before EVERY attempt (including retries) to narrow DNS TOCTOU
+        const dnsCheck = await verifyPublicDnsResolution(validated.url);
+        if (!dnsCheck.ok) {
+          log('warn', 'webhook.blocked_dns_skipped', {
+            orgId,
+            endpointId,
+            event,
+            attempt,
+            reason: dnsCheck.reason,
+          });
+          if (attempt === 1) {
+            blockedByDns = true;
+          }
+          break;
+        }
+
         try {
           const response = await fetch(validated.url, {
             method: 'POST',
@@ -255,6 +261,11 @@ export async function dispatchOrgWebhookEvent(
         } catch (err) {
           lastError = err;
         }
+      }
+
+      if (blockedByDns) {
+        summary.attempted -= 1;
+        continue;
       }
 
       if (delivered) {

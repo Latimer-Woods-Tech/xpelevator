@@ -248,43 +248,32 @@ export async function POST(request: Request) {
       };
 
       const inserted = (await sql`
-        WITH ins AS (
-          INSERT INTO scenarios (
-            id,
-            org_id,
-            job_title_id,
-            name,
-            description,
-            type,
-            script,
-            source_pack_id,
-            source_scenario_key
-          )
-          VALUES (
-            gen_random_uuid()::text,
-            ${resolvedOrgId},
-            ${jobTitleId},
-            ${draft.name},
-            ${draft.description},
-            ${draft.type}::"SimulationType",
-            ${JSON.stringify(scriptPayload)}::jsonb,
-            ${bridgePackId},
-            ${payload.callId}
-          )
-          ON CONFLICT (org_id, source_pack_id, source_scenario_key)
-          WHERE source_pack_id IS NOT NULL AND org_id IS NOT NULL
-          DO NOTHING
-          RETURNING id
+        INSERT INTO scenarios (
+          id,
+          org_id,
+          job_title_id,
+          name,
+          description,
+          type,
+          script,
+          source_pack_id,
+          source_scenario_key
         )
-        SELECT id, false AS deduplicated FROM ins
-        UNION ALL
-        SELECT id, true AS deduplicated
-        FROM scenarios
-        WHERE org_id = ${resolvedOrgId}
-          AND source_pack_id = ${bridgePackId}
-          AND source_scenario_key = ${payload.callId}
-          AND NOT EXISTS (SELECT 1 FROM ins)
-        LIMIT 1
+        VALUES (
+          gen_random_uuid()::text,
+          ${resolvedOrgId},
+          ${jobTitleId},
+          ${draft.name},
+          ${draft.description},
+          ${draft.type}::"SimulationType",
+          ${JSON.stringify(scriptPayload)}::jsonb,
+          ${bridgePackId},
+          ${payload.callId}
+        )
+        ON CONFLICT (org_id, source_pack_id, source_scenario_key)
+        WHERE source_pack_id IS NOT NULL AND org_id IS NOT NULL
+        DO UPDATE SET source_scenario_key = scenarios.source_scenario_key
+        RETURNING id, (xmax <> 0) AS deduplicated
       `) as Array<{ id?: unknown; deduplicated?: unknown }>;
 
       const insertedId = inserted[0]?.id;

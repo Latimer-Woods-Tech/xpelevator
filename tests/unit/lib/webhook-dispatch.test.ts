@@ -225,6 +225,48 @@ describe('dispatchOrgWebhookEvent', () => {
     expect(postAttempt).toBe(2);
   });
 
+  it('re-validates DNS on retry and aborts if DNS rebinds to a private IP before attempt 2', async () => {
+    sqlMock.mockResolvedValueOnce([
+      {
+        id: 'ep-rebind-retry',
+        url: 'https://flaky.attacker.example/hook',
+        secret: 'whsec_xpe_secret_retry_rebind',
+        events: ['audition.completed'],
+      },
+    ]);
+
+    let aLookupCount = 0;
+    let postCount = 0;
+    fetchMock.mockImplementation((input: string | URL) => {
+      const url = String(input);
+      if (url.startsWith('https://cloudflare-dns.com/dns-query')) {
+        if (url.endsWith('&type=A')) {
+          aLookupCount += 1;
+          // Attempt 1 resolves public, Attempt 2 rebinds to private 10.0.0.1
+          return Promise.resolve(
+            dohJson([{ type: 1, data: aLookupCount === 1 ? '93.184.216.34' : '10.0.0.1' }]),
+          );
+        }
+        return Promise.resolve(dohJson([]));
+      }
+      postCount += 1;
+      return Promise.resolve(new Response('Bad Gateway', { status: 502 }));
+    });
+
+    const result = await dispatchOrgWebhookEvent('org-1', 'audition.completed', {
+      submissionId: 'sub-rebind',
+    });
+
+    expect(result).toEqual({ attempted: 1, delivered: 0, failed: 1 });
+    expect(aLookupCount).toBe(2);
+    expect(postCount).toBe(1);
+    expect(logMock).toHaveBeenCalledWith(
+      'warn',
+      'webhook.blocked_dns_skipped',
+      expect.objectContaining({ orgId: 'org-1', endpointId: 'ep-rebind-retry', attempt: 2 }),
+    );
+  });
+
   it('retries once on network error and counts failure if retry also fails', async () => {
     sqlMock.mockResolvedValueOnce([
       {
