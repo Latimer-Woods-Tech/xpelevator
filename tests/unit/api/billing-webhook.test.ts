@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const sqlMock = vi.fn();
 const recordAuditMock = vi.fn();
@@ -13,6 +13,8 @@ vi.mock('@/lib/runtime-env', () => ({
 import { POST } from '@/app/api/billing/webhook/route';
 
 const SECRET = 'whsec_test_billing_webhook_secret';
+const STRIPE_KEY = 'sk_test_webhook_check';
+const originalFetch = globalThis.fetch;
 
 async function signStripeBody(rawBody: string, secret: string, tsSec?: number): Promise<string> {
   const t = tsSec ?? Math.floor(Date.now() / 1000);
@@ -42,15 +44,20 @@ function makeReq(rawBody: string, sig?: string) {
   });
 }
 
-describe('POST /api/billing/webhook (Law 7 money hardening)', () => {
+describe('POST /api/billing/webhook (Law 7 atomic CTE + fail-closed)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    getRuntimeEnvMock.mockImplementation((k: string) =>
-      k === 'STRIPE_WEBHOOK_SECRET' ? SECRET : undefined
-    );
-    // Default: atomic claim succeeds
-    sqlMock.mockResolvedValue([{ event_id: 'stripe:evt' }]);
+    getRuntimeEnvMock.mockImplementation((k: string) => {
+      if (k === 'STRIPE_WEBHOOK_SECRET') return SECRET;
+      if (k === 'STRIPE_SECRET_KEY') return STRIPE_KEY;
+      return undefined;
+    });
+    sqlMock.mockResolvedValue([{ id: 'org-1' }]);
     recordAuditMock.mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
   });
 
   it('rejects invalid signature with 401', async () => {
@@ -60,7 +67,7 @@ describe('POST /api/billing/webhook (Law 7 money hardening)', () => {
     expect(sqlMock).not.toHaveBeenCalled();
   });
 
-  it('skips duplicate delivery atomically when INSERT ... ON CONFLICT returns 0 rows', async () => {
+  it('skips duplicate delivery atomically when CTE returns 0 rows', async () => {
     sqlMock.mockResolvedValueOnce([]);
     const body = JSON.stringify({
       id: 'evt_dup',
@@ -75,7 +82,7 @@ describe('POST /api/billing/webhook (Law 7 money hardening)', () => {
     expect(recordAuditMock).not.toHaveBeenCalled();
   });
 
-  it('ignores unpaid checkout.session.completed without upgrading plan', async () => {
+  it('ignores unpaid checkout.session.completed without touching DB', async () => {
     const body = JSON.stringify({
       id: 'evt_unpaid',
       type: 'checkout.session.completed',
@@ -89,12 +96,11 @@ describe('POST /api/billing/webhook (Law 7 money hardening)', () => {
     const sig = await signStripeBody(body, SECRET);
     const res = await POST(makeReq(body, sig));
     expect(res.status).toBe(200);
-    // Only the atomic claim ran — no UPDATE organizations.
-    expect(sqlMock).toHaveBeenCalledTimes(1);
+    expect(sqlMock).not.toHaveBeenCalled();
     expect(recordAuditMock).not.toHaveBeenCalled();
   });
 
-  it('upgrades plan monotonically with explicit OrgPlan casts', async () => {
+  it('claims and upgrades monotonically in a single atomic CTE with OrgPlan casts', async () => {
     const body = JSON.stringify({
       id: 'evt_paid',
       type: 'checkout.session.completed',
@@ -108,24 +114,19 @@ describe('POST /api/billing/webhook (Law 7 money hardening)', () => {
     const sig = await signStripeBody(body, SECRET);
     const res = await POST(makeReq(body, sig));
     expect(res.status).toBe(200);
-    expect(sqlMock).toHaveBeenCalledTimes(2);
-    const claimQuery = (sqlMock.mock.calls[0][0] as TemplateStringsArray).join(' ');
-    expect(claimQuery).toContain('INSERT INTO webhook_events');
-    expect(claimQuery).toContain('RETURNING event_id');
-    const updateQuery = (sqlMock.mock.calls[1][0] as TemplateStringsArray).join(' ');
-    expect(updateQuery).toContain('::"OrgPlan"');
-    expect(updateQuery).toContain("WHEN plan = 'ENTERPRISE'::\"OrgPlan\" THEN 'ENTERPRISE'::\"OrgPlan\"");
+    expect(sqlMock).toHaveBeenCalledTimes(1);
+    const cteQuery = (sqlMock.mock.calls[0][0] as TemplateStringsArray).join(' ');
+    expect(cteQuery).toContain('WITH claimed AS');
+    expect(cteQuery).toContain('INSERT INTO webhook_events');
+    expect(cteQuery).toContain('::"OrgPlan"');
+    expect(cteQuery).toContain("WHEN plan = 'ENTERPRISE'::\"OrgPlan\" THEN 'ENTERPRISE'::\"OrgPlan\"");
     expect(recordAuditMock).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'billing.plan_updated', orgId: 'org-1' })
     );
   });
 
-  it('releases webhook_events claim and returns 500 if UPDATE throws (retry-safe)', async () => {
-    sqlMock
-      .mockResolvedValueOnce([{ event_id: 'stripe:evt_blip' }]) // atomic claim succeeds
-      .mockRejectedValueOnce(new Error('transient db blip')) // UPDATE throws
-      .mockResolvedValueOnce([]); // DELETE releases claim
-
+  it('returns 500 on transient DB error with no separate stuck claim', async () => {
+    sqlMock.mockRejectedValueOnce(new Error('transient db blip'));
     const body = JSON.stringify({
       id: 'evt_blip',
       type: 'checkout.session.completed',
@@ -139,24 +140,64 @@ describe('POST /api/billing/webhook (Law 7 money hardening)', () => {
     const sig = await signStripeBody(body, SECRET);
     const res = await POST(makeReq(body, sig));
     expect(res.status).toBe(500);
-    expect(sqlMock).toHaveBeenCalledTimes(3);
-    const deleteQuery = (sqlMock.mock.calls[2][0] as TemplateStringsArray).join(' ');
-    expect(deleteQuery).toContain('DELETE FROM webhook_events');
+    expect(sqlMock).toHaveBeenCalledTimes(1);
   });
 
-  it('downgrades only matching tier on customer.subscription.deleted', async () => {
+  it('fails closed on subscription.deleted when customer or STRIPE_SECRET_KEY is missing', async () => {
     const body = JSON.stringify({
-      id: 'evt_cancel',
+      id: 'evt_cancel_nocust',
       type: 'customer.subscription.deleted',
       data: { object: { id: 'sub_old', metadata: { orgId: 'org-9', tierId: 'voice' } } },
     });
     const sig = await signStripeBody(body, SECRET);
     const res = await POST(makeReq(body, sig));
     expect(res.status).toBe(200);
-    expect(sqlMock).toHaveBeenCalledTimes(2);
-    const updateQuery = (sqlMock.mock.calls[1][0] as TemplateStringsArray).join(' ');
-    expect(updateQuery).toContain('AND plan =');
-    expect(updateQuery).toContain('::"OrgPlan"');
+    expect(sqlMock).not.toHaveBeenCalled();
+    expect(recordAuditMock).not.toHaveBeenCalled();
+  });
+
+  it('returns 500 on transient Stripe lookup failure during subscription.deleted so Stripe retries', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue(new Response('err', { status: 503 })) as unknown as typeof fetch;
+    const body = JSON.stringify({
+      id: 'evt_cancel_stripe503',
+      type: 'customer.subscription.deleted',
+      data: {
+        object: {
+          id: 'sub_old',
+          customer: 'cus_123',
+          metadata: { orgId: 'org-9', tierId: 'voice' },
+        },
+      },
+    });
+    const sig = await signStripeBody(body, SECRET);
+    const res = await POST(makeReq(body, sig));
+    expect(res.status).toBe(500);
+    expect(sqlMock).not.toHaveBeenCalled();
+  });
+
+  it('downgrades atomically when Stripe confirms no other active subscription', async () => {
+    globalThis.fetch = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ data: [] }), { status: 200 })) as unknown as typeof fetch;
+    const body = JSON.stringify({
+      id: 'evt_cancel_ok',
+      type: 'customer.subscription.deleted',
+      data: {
+        object: {
+          id: 'sub_old',
+          customer: 'cus_123',
+          metadata: { orgId: 'org-9', tierId: 'voice' },
+        },
+      },
+    });
+    const sig = await signStripeBody(body, SECRET);
+    const res = await POST(makeReq(body, sig));
+    expect(res.status).toBe(200);
+    expect(sqlMock).toHaveBeenCalledTimes(1);
+    const cteQuery = (sqlMock.mock.calls[0][0] as TemplateStringsArray).join(' ');
+    expect(cteQuery).toContain('WITH claimed AS');
+    expect(cteQuery).toContain('AND plan =');
+    expect(cteQuery).toContain('::"OrgPlan"');
     expect(recordAuditMock).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'billing.subscription_canceled', orgId: 'org-9' })
     );
