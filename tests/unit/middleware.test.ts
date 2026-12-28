@@ -79,6 +79,11 @@ describe('middleware auth gate', () => {
     const res = middleware(anonRequest('/api/me'));
     expect(res.status).toBe(401);
   });
+
+  it('gates /api/mobile/auth/token by session cookie while passing /api/mobile/me to Bearer handler', () => {
+    expect(middleware(anonRequest('/api/mobile/auth/token')).status).toBe(401);
+    expect(passedThrough(middleware(anonRequest('/api/mobile/me')))).toBe(true);
+  });
 });
 
 // ── Proof-of-removal: the DISABLE_AUTH backdoor (Standing Law 1, R-080) ────────
