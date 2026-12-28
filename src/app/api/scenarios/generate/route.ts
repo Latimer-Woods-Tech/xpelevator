@@ -64,17 +64,17 @@ export async function POST(request: Request) {
       );
     }
 
-    // Scrub PII from BOTH `sourceText` AND optional `vertical` BEFORE any
-    // external model call so raw customer details never leave the boundary.
+    // Scrub PII from BOTH `sourceText` AND full `vertical` BEFORE truncating or
+    // calling any external model so boundary-crossing PII never evades redaction.
     const piiResult = redactPii(sourceText);
     const rawVertical =
       typeof body.vertical === 'string' && body.vertical.trim()
-        ? body.vertical.trim().slice(0, 80)
+        ? body.vertical.trim()
         : undefined;
     const verticalPii = rawVertical ? redactPii(rawVertical) : null;
 
     const opts: CompileScenarioOptions = {
-      vertical: verticalPii ? verticalPii.redactedText : undefined,
+      vertical: verticalPii ? verticalPii.redactedText.slice(0, 80) : undefined,
       modality:
         typeof body.modality === 'string' &&
         VALID_MODALITIES.has(body.modality as ScenarioModality)

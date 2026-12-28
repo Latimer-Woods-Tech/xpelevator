@@ -184,4 +184,28 @@ describe('POST /api/scenarios/generate', () => {
     expect(json.draft.difficulty).toBe('easy');
     expect(json.draft.criteria.reduce((s, c) => s + c.weight, 0)).toBe(100);
   });
+
+  it('redacts full vertical BEFORE truncating to 80 chars so boundary PII never reaches Groq', async () => {
+    asAdmin();
+    getRuntimeEnvMock.mockReturnValue('gsk_live_test_key');
+    chatCompletionMock.mockResolvedValue({
+      choices: [{ message: { content: '{}' } }],
+    });
+
+    const longVerticalWithBoundaryAddress =
+      'Regional home services billing desk escalation playbook support queue at 450 Oak Street';
+    const res = await POST(
+      makeRequest({
+        sourceText:
+          'Playbook for handling billing disputes and keeping calm when a customer asks for an immediate refund.',
+        vertical: longVerticalWithBoundaryAddress,
+      })
+    );
+
+    expect(res.status).toBe(200);
+    expect(chatCompletionMock).toHaveBeenCalledTimes(1);
+    const sent = JSON.stringify(chatCompletionMock.mock.calls[0][0]);
+    expect(sent).not.toContain('450 Oak Street');
+    expect(sent).not.toContain('450 Oak');
+  });
 });
