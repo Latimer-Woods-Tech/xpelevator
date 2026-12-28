@@ -31,18 +31,29 @@ test.describe('public surface smoke', () => {
     expect(headers['x-content-type-options']).toBe('nosniff');
     expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
 
-    // The product's one-line promise renders.
-    await expect(
-      page.getByText('Virtual customer simulator for training employees'),
-    ).toBeVisible();
-
-    // Wordmark heading present.
-    await expect(page.locator('h1').first()).toContainText('Elevator');
+    // The product's stage-first headline and interactive sandbox render.
+    await expect(page.locator('h1').first()).toContainText(
+      'Practice the hard call before it costs you the customer.',
+    );
+    await expect(page.locator('#sandbox')).toBeVisible();
 
     // Copy rule: no standalone "AI" anywhere in the rendered page text.
     expect(AI_TOKEN.test(await bodyText(page)), 'landing copy must not contain the word "AI"').toBe(
       false,
     );
+  });
+
+  test('vertical landings (/practitioner, /sales, /cx) render 200 and are copy-clean', async ({
+    page,
+  }) => {
+    for (const route of ['/practitioner', '/sales', '/cx']) {
+      const res = await page.goto(route, { waitUntil: 'domcontentloaded' });
+      expect(res!.status(), `GET ${route} must be 200`).toBe(200);
+      expect(
+        AI_TOKEN.test(await bodyText(page)),
+        `${route} copy must not contain the word "AI"`,
+      ).toBe(false);
+    }
   });
 
   test('pricing page shows the full operator seat catalog, copy-clean', async ({ page }) => {

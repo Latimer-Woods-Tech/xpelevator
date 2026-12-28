@@ -402,15 +402,21 @@ describe('chatCompletionStream — empty-stream retry (#304)', () => {
     expect(modelOfCall(fetchMock, 1)).toBe('openai/gpt-oss-120b');
   });
 
-  it('caps the retry: a persistently empty stream yields nothing after exactly 2 attempts', async () => {
+  it('caps the retry per model: a persistently empty stream exhausts primary + fallback (2 attempts each) then yields nothing', async () => {
     fetchMock
+      .mockResolvedValueOnce(emptyStream())
+      .mockResolvedValueOnce(emptyStream())
       .mockResolvedValueOnce(emptyStream())
       .mockResolvedValueOnce(emptyStream())
       .mockResolvedValueOnce(streamOf('should-never-be-reached'));
 
     const client = new GroqFetchClient('gsk_test_unit_key');
     expect(await drain(client)).toBe(''); // caller then yields CUSTOMER_TURN_FALLBACK
-    expect(fetchMock).toHaveBeenCalledTimes(2); // no third attempt — cap holds
+    expect(fetchMock).toHaveBeenCalledTimes(4); // 2 attempts on 120b + 2 on 20b fallback (#349)
+    expect(modelOfCall(fetchMock, 0)).toBe('openai/gpt-oss-120b');
+    expect(modelOfCall(fetchMock, 1)).toBe('openai/gpt-oss-120b');
+    expect(modelOfCall(fetchMock, 2)).toBe('openai/gpt-oss-20b');
+    expect(modelOfCall(fetchMock, 3)).toBe('openai/gpt-oss-20b');
   });
 
   it('does NOT retry when the first attempt streams content (happy path = one call)', async () => {

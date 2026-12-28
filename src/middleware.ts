@@ -36,7 +36,15 @@ const PUBLIC_EXACT_ROUTES = [
   '/',
   '/auth/signin',
   '/auth/signout',
+  '/practitioner',
+  '/sales',
+  '/cx',
+  '/pricing',
+  '/library',
   '/api/health',
+  '/api/sandbox', // Public zero-login 60-second sandbox challenge — rate-limited, no tenant data or scripts
+  '/api/auth/magic-link', // Passwordless sign-in request endpoint
+  '/api/billing/webhook', // External billing webhook (has its own signature verification)
   '/api/plans', // Public seat-plan catalog for the operator pricing/signup surface — no secrets, no tenant data
   '/api/scenario-packs', // Public starter scenario-library catalog (operator inventory) — hidden-mechanic-safe, no scripts, no tenant data
   '/api/telnyx/webhook', // Has its own signature verification

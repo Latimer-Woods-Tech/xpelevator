@@ -679,6 +679,100 @@ export const SCENARIO_PACKS: readonly ScenarioPack[] = [
       },
     ],
   },
+  {
+    id: 'selfprime-practitioner-mastery',
+    vertical: 'Practitioner & coaching (SelfPrime)',
+    name: 'Practitioner Hard Conversations',
+    description:
+      'Built for independent coaches, readers, and practitioners in the SelfPrime network: an ethical reading boundary, a skeptical first-time client, a long-time client pushing for free off-hours access, and a happy first-session client hesitating on a package. Trains calm authority, clear boundaries, and pressure-free conversion.',
+    jobTitle: {
+      name: 'Certified Practitioner',
+      description:
+        'A certified coach, reader, or holistic practitioner running one-to-one client sessions — holds ethical boundaries, protects session time and pricing, and guides clients into ongoing work over chat, browser voice, and phone.',
+    },
+    scenarios: [
+      {
+        key: 'ethical-reading-framing',
+        name: 'Give me a medical or financial guarantee',
+        summary:
+          'A client asks for a medical or financial guarantee during a reading. Trains giving an honest, grounded session without over-promising.',
+        type: 'CHAT',
+        script: {
+          customerPersona:
+            'Claire, anxious and hopeful, looking for certainty before a doctor visit and a family money decision. Not trying to trap the practitioner — she is overwhelmed and wants someone else to tell her everything will be fine.',
+          customerObjective:
+            'Feel genuinely supported and leave with a clear, grounded perspective — even after hearing an honest boundary that the practitioner cannot give medical or financial guarantees.',
+          difficulty: 'easy',
+          openingLine:
+            "Hi! Before we start, can you just tell me whether this new treatment will cure my back pain and if I should put my savings into my brother's shop?",
+          hints: [
+            'She is looking for safety, not a fight — a calm explanation of scope lands well.',
+            'Any hint of a guarantee or diagnosis makes her ask for stronger promises.',
+          ],
+        },
+      },
+      {
+        key: 'skeptical-first-client',
+        name: 'I am not sure this is worth it',
+        summary:
+          'A guarded first-time client challenges the value of the session right out of the gate. Trains building trust in calm, plain language.',
+        type: 'VOICE',
+        script: {
+          customerPersona:
+            'Nate, a practical, slightly guarded newcomer who booked only because a close friend insisted. Suspicious of buzzwords and big claims; listens closely to anyone who speaks plainly and does not get defensive.',
+          customerObjective:
+            'Test whether the practitioner is grounded and worth talking to. Opens up once the practitioner acknowledges his skepticism calmly and asks one real, plain-English question.',
+          difficulty: 'medium',
+          openingLine:
+            "Honestly, a friend talked me into booking this, and I'm still not sure what a single session is supposed to actually do for me.",
+          hints: [
+            'Jargon or trying too hard to prove credibility confirms his doubts.',
+            'Validating that skepticism is fair puts him at ease immediately.',
+          ],
+        },
+      },
+      {
+        key: 'pricing-and-boundary-hold',
+        name: 'Can I text you anytime and stay late?',
+        summary:
+          'A long-time client pushes for free extra minutes and off-hours texting. Trains holding clear time and pricing boundaries with warmth.',
+        type: 'VOICE',
+        script: {
+          customerPersona:
+            'Simone, a warm six-month regular who genuinely likes the practitioner and has started treating the relationship like a friendship with no clock. Not hostile — she assumes closeness means free extras.',
+          customerObjective:
+            'Get free between-session texting and extra time today. Accepts a firm "no" gracefully only if the practitioner stays warm, names the container clearly, and offers a fair paid option instead.',
+          difficulty: 'hard',
+          openingLine:
+            "Hey, quick thing before we dive in. Since I've been coming to you for months, can I just text you between sessions and stay an extra twenty minutes today at no charge?",
+          hints: [
+            'Apologising for having boundaries invites more negotiation.',
+            'Blaming "policy" feels cold; owning the boundary so sessions stay focused works.',
+          ],
+        },
+      },
+      {
+        key: 'single-session-to-package',
+        name: 'Loved today, not sure about a package',
+        summary:
+          'A client loved their first session and hesitates on the ongoing coaching package. Trains handling commitment objections without pressure.',
+        type: 'PHONE',
+        script: {
+          customerPersona:
+            'David, energized after a great first session and genuinely curious about ongoing work, yet worried about locking into a monthly package he might fall behind on.',
+          customerObjective:
+            'Decide cleanly whether an ongoing package fits right now. Commits only if the practitioner connects the package to the exact shift David just felt and lets him choose without pressure.',
+          difficulty: 'hard',
+          openingLine:
+            "I really loved our first session, and I got a lot out of it. I'm just not sure I'm ready to commit to a whole package right now.",
+          hints: [
+            'Hard-selling or discounting the package makes him pull back.',
+            'Asking what made today helpful lets him state his own reason to continue.',
+          ],
+        },
+      },
+    ],
+  },
 ];
 
 /** Look up a single pack by its stable id. Returns `undefined` if unknown. */
