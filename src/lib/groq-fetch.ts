@@ -179,6 +179,7 @@ interface CompletionTarget {
   model: string;
   baseURL: string;
   apiKey: string;
+  isGroqGateway: boolean;
 }
 
 export class GroqFetchClient {
@@ -202,10 +203,12 @@ export class GroqFetchClient {
   }
 
   private buildTargets(primaryModel: string): CompletionTarget[] {
+    const isGroqGateway = this.baseURL !== DEFAULT_GROQ_BASE_URL;
     const targets: CompletionTarget[] = fallbackChain(primaryModel).map((model) => ({
       model,
       baseURL: this.baseURL,
       apiKey: this.apiKey,
+      isGroqGateway,
     }));
 
     if (this.crossProviderFallback) {
@@ -213,6 +216,7 @@ export class GroqFetchClient {
         model: this.crossProviderFallback.model,
         baseURL: this.crossProviderFallback.baseURL,
         apiKey: this.crossProviderFallback.apiKey,
+        isGroqGateway: false,
       });
     }
 
@@ -227,6 +231,50 @@ export class GroqFetchClient {
     }
   }
 
+  private shouldFailoverGatewayStatus(status: number): boolean {
+    return status === 404 || status >= 500;
+  }
+
+  private async fetchWithGatewayFailover(
+    target: CompletionTarget,
+    init: RequestInit,
+    mode: 'completion' | 'stream',
+  ): Promise<Response> {
+    const primaryUrl = `${target.baseURL}/chat/completions`;
+    if (!target.isGroqGateway) {
+      return this.safeFetch(primaryUrl, init);
+    }
+
+    let response: Response;
+    try {
+      response = await this.safeFetch(primaryUrl, init);
+    } catch (error) {
+      log('warn', 'ai.gateway_failover', {
+        model: target.model,
+        mode,
+        reason: 'network_error',
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return this.safeFetch(`${DEFAULT_GROQ_BASE_URL}/chat/completions`, init);
+    }
+
+    if (this.shouldFailoverGatewayStatus(response.status)) {
+      try {
+        await response.body?.cancel();
+      } catch {
+        // Ignore body cancel errors on gateway failure responses
+      }
+      log('warn', 'ai.gateway_failover', {
+        model: target.model,
+        mode,
+        status: response.status,
+      });
+      return this.safeFetch(`${DEFAULT_GROQ_BASE_URL}/chat/completions`, init);
+    }
+
+    return response;
+  }
+
   async chatCompletion(request: ChatCompletionRequest): Promise<ChatCompletionResponse> {
     const targets = this.buildTargets(request.model);
     let lastError: unknown;
@@ -234,14 +282,18 @@ export class GroqFetchClient {
     for (let i = 0; i < targets.length; i++) {
       const target = targets[i];
       try {
-        const response = await this.safeFetch(`${target.baseURL}/chat/completions`, {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${target.apiKey}`,
-            'Content-Type': 'application/json',
+        const response = await this.fetchWithGatewayFailover(
+          target,
+          {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${target.apiKey}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ ...request, model: target.model }),
           },
-          body: JSON.stringify({ ...request, model: target.model }),
-        });
+          'completion',
+        );
 
         if (!response.ok) {
           throw new GroqApiError(response.status, await response.text());
@@ -309,22 +361,26 @@ export class GroqFetchClient {
     request: ChatCompletionRequest,
     target: CompletionTarget,
   ): Promise<Response> {
-    const response = await this.safeFetch(`${target.baseURL}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${target.apiKey}`,
-        'Content-Type': 'application/json',
+    const response = await this.fetchWithGatewayFailover(
+      target,
+      {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${target.apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        // `stream_options.include_usage` asks Groq to emit a terminal chunk (empty
+        // choices) carrying the token `usage` block, so per-turn spend can be
+        // metered without a second billable call (R-132, #155).
+        body: JSON.stringify({
+          ...request,
+          model: target.model,
+          stream: true,
+          stream_options: { include_usage: true },
+        }),
       },
-      // `stream_options.include_usage` asks Groq to emit a terminal chunk (empty
-      // choices) carrying the token `usage` block, so per-turn spend can be
-      // metered without a second billable call (R-132, #155).
-      body: JSON.stringify({
-        ...request,
-        model: target.model,
-        stream: true,
-        stream_options: { include_usage: true },
-      }),
-    });
+      'stream',
+    );
 
     if (!response.ok) {
       throw new GroqApiError(response.status, await response.text());

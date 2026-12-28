@@ -244,6 +244,7 @@ describe('POST /api/integrations/call-to-drill', () => {
 
     sqlMock
       .mockResolvedValueOnce([{ id: 'org-valid-1' }]) // org existence check
+      .mockResolvedValueOnce([]) // idempotency dedupe lookup (no existing scenario)
       .mockResolvedValueOnce([{ id: 'jt-1' }]) // existing org job_title
       .mockResolvedValueOnce([{ id: 'scen-uuid-42' }]); // INSERT INTO scenarios RETURNING id
 
@@ -255,7 +256,7 @@ describe('POST /api/integrations/call-to-drill', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
 
     // Verify INSERT SQL includes explicit Postgres SimulationType enum cast
-    const insertCall = sqlMock.mock.calls[2];
+    const insertCall = sqlMock.mock.calls[3];
     const insertSqlText = (insertCall[0] as TemplateStringsArray).join('?');
     expect(insertSqlText).toContain('INSERT INTO scenarios');
     expect(insertSqlText).toContain('::"SimulationType"');
@@ -278,6 +279,7 @@ describe('POST /api/integrations/call-to-drill', () => {
     getRuntimeEnvMock.mockReturnValue(undefined);
 
     sqlMock
+      .mockResolvedValueOnce([]) // idempotency dedupe lookup (no existing scenario)
       .mockResolvedValueOnce([{ id: 'jt-admin' }]) // existing job_title for org-admin-real
       .mockResolvedValueOnce([{ id: 'scen-admin-7' }]); // INSERT INTO scenarios
 
@@ -313,5 +315,45 @@ describe('POST /api/integrations/call-to-drill', () => {
     const res403 = await POST(makeRequest(JSON.stringify(validPayload)));
     expect(res403.status).toBe(403);
     expect(res403.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('returns 200 with deduplicated=true without a second INSERT when (orgId, callId) already exists', async () => {
+    getRuntimeEnvMock.mockImplementation((key: string) =>
+      key === 'CALL_TO_DRILL_WEBHOOK_SECRET' ? WEBHOOK_SECRET : undefined
+    );
+
+    sqlMock
+      .mockResolvedValueOnce([{ id: 'org-valid-1' }]) // org existence check
+      .mockResolvedValueOnce([{ id: 'scen-existing-99' }]); // existing scenario for (orgId, callId)
+
+    const raw = JSON.stringify({ ...validPayload, save: true, orgId: 'org-valid-1' });
+    const sig = await signCallBridgePayload(raw, WEBHOOK_SECRET);
+    const res = await POST(makeRequest(raw, { 'x-xpe-signature': sig }));
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(sqlMock).toHaveBeenCalledTimes(2);
+    expect(chatCompletionMock).not.toHaveBeenCalled();
+
+    const dedupeSqlText = (sqlMock.mock.calls[1][0] as TemplateStringsArray).join('?');
+    expect(dedupeSqlText).toContain('JOIN job_titles jt ON jt.id = s.job_title_id');
+    expect(dedupeSqlText).toContain("bridgeCallId");
+
+    // Confirm no INSERT INTO scenarios was executed
+    for (const call of sqlMock.mock.calls) {
+      const sqlText = (call[0] as TemplateStringsArray).join('?');
+      expect(sqlText).not.toContain('INSERT INTO scenarios');
+    }
+
+    const json = (await res.json()) as {
+      saved: boolean;
+      deduplicated: boolean;
+      scenarioId: string;
+      drillUrl: string;
+    };
+    expect(json.saved).toBe(true);
+    expect(json.deduplicated).toBe(true);
+    expect(json.scenarioId).toBe('scen-existing-99');
+    expect(json.drillUrl).toBe('https://xpelevator.com/simulate/scen-existing-99');
   });
 });

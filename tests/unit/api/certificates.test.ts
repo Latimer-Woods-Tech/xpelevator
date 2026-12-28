@@ -31,6 +31,11 @@ vi.mock('@/lib/rate-limit', () => ({
   enforceRateLimit: (...args: unknown[]) => enforceRateLimitMock(...args),
 }));
 
+const dispatchOrgWebhookEventMock = vi.fn();
+vi.mock('@/lib/webhook-dispatch', () => ({
+  dispatchOrgWebhookEvent: (...args: unknown[]) => dispatchOrgWebhookEventMock(...args),
+}));
+
 import { GET as listCertificates, POST as issueCertificate } from '@/app/api/certificates/route';
 import { GET as verifyCertificate } from '@/app/api/verify/[certCode]/route';
 import { AuthError } from '@/lib/auth-api';
@@ -46,6 +51,8 @@ beforeEach(() => {
   enforceRateLimitMock.mockReset();
   enforceRateLimitMock.mockResolvedValue(null);
   recordAuditMock.mockResolvedValue(undefined);
+  dispatchOrgWebhookEventMock.mockReset();
+  dispatchOrgWebhookEventMock.mockResolvedValue({ attempted: 0, delivered: 0, failed: 0 });
 });
 
 describe('/api/certificates — auth', () => {
@@ -153,6 +160,16 @@ describe('POST /api/certificates — eligibility & issuance', () => {
       actorEmail: 'alice@example.com',
       orgId: 'org-1',
     });
+    expect(dispatchOrgWebhookEventMock).toHaveBeenCalledWith(
+      'org-1',
+      'certificate.earned',
+      expect.objectContaining({
+        certCode: body.certificate.certCode,
+        holderName: 'Alice Rivera',
+        trackName: 'Sales Discovery',
+        avgScore: 8.7,
+      }),
+    );
   });
 });
 

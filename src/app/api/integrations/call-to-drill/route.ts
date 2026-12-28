@@ -165,6 +165,37 @@ export async function POST(request: Request) {
     };
 
     const fallbackDraft = compileScenarioDeterministic(scrubbed.redactedTranscript, opts);
+
+    // Idempotency check: if saving for an org and a scenario already exists for
+    // (orgId, callId), return 200 without duplicating or spending LLM tokens.
+    if (payload.save && resolvedOrgId) {
+      const existing = await sql`
+        SELECT s.id
+        FROM scenarios s
+        JOIN job_titles jt ON jt.id = s.job_title_id
+        WHERE jt.org_id = ${resolvedOrgId}
+          AND s.script->>'bridgeCallId' = ${payload.callId}
+        LIMIT 1
+      `;
+      if (existing.length > 0 && typeof existing[0]?.id === 'string') {
+        const existingId = existing[0].id;
+        return jsonNoStore(
+          {
+            source: payload.source,
+            callId: payload.callId,
+            draft: fallbackDraft,
+            piiRedacted: scrubbed.piiRedacted,
+            usedFallback: true,
+            saved: true,
+            deduplicated: true,
+            scenarioId: existingId,
+            drillUrl: `${BRANDED_ORIGIN}/simulate/${existingId}`,
+          },
+          200
+        );
+      }
+    }
+
     let draft = fallbackDraft;
     let usedFallback = true;
 

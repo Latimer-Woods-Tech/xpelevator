@@ -5,6 +5,7 @@ import { PortfolioFooter } from '@/components/ui/PortfolioFooter';
 import { getPublicPackCatalog, type SimulationType } from '@/lib/scenario-packs';
 
 export const dynamic = 'force-static';
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: 'SelfPrime Practitioner Practice Studio — XPElevator',

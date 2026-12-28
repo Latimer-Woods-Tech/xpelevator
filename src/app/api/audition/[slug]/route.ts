@@ -20,6 +20,7 @@ import {
   signAuditionState,
   verifyAuditionState,
 } from '@/lib/auditions';
+import { dispatchOrgWebhookEvent } from '@/lib/webhook-dispatch';
 
 /**
  * GET /api/audition/[slug]
@@ -305,6 +306,17 @@ export async function POST(
       );
     }
     submissionId = String(inserted[0].id);
+
+    void dispatchOrgWebhookEvent(String(campaign.orgId), 'audition.completed', {
+      submissionId,
+      campaignId: String(campaign.id),
+      slug: String(campaign.slug),
+      title: String(campaign.title),
+      roleName: String(campaign.roleName),
+      candidateName,
+      candidateEmail,
+      overallScore: scorecard.overallScore,
+    }).catch(() => {});
   } else {
     nextStateToken = await signAuditionState(
       {
