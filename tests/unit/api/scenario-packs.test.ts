@@ -22,10 +22,10 @@ describe('GET /api/scenario-packs', () => {
     expect(res.headers.get('Cache-Control')).toContain('max-age=300');
 
     const body = await res.json();
-    expect(body.packCount).toBe(7);
+    expect(body.packCount).toBe(11);
     expect(body.packCount).toBe(SCENARIO_PACKS.length);
     expect(Array.isArray(body.packs)).toBe(true);
-    expect(body.packs.length).toBe(7);
+    expect(body.packs.length).toBe(11);
     expect(body.packs[0]).toHaveProperty('vertical');
     expect(body.packs[0]).toHaveProperty('role');
     expect(body.packs[0].scenarios[0]).toHaveProperty('summary');
