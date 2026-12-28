@@ -4,6 +4,53 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val releaseKeystorePath = System.getenv("KEYSTORE_FILE")?.trim().orEmpty()
+val releaseKeystorePassword = System.getenv("KEYSTORE_PASSWORD").orEmpty()
+val releaseKeyAlias = System.getenv("KEY_ALIAS")?.trim().orEmpty()
+val releaseKeyPassword = System.getenv("KEY_PASSWORD").orEmpty()
+
+val hasReleaseSigning =
+    releaseKeystorePath.isNotEmpty() &&
+        releaseKeystorePassword.isNotEmpty() &&
+        releaseKeyAlias.isNotEmpty() &&
+        releaseKeyPassword.isNotEmpty()
+
+val releaseTaskRequested = gradle.startParameter.taskNames.any { taskName ->
+    taskName.contains("Release", ignoreCase = true)
+}
+
+if (releaseTaskRequested) {
+    if (!hasReleaseSigning) {
+        throw GradleException(
+            "Release build requires KEYSTORE_FILE, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD; debug signing fallback is forbidden."
+        )
+    }
+    if (!file(releaseKeystorePath).isFile) {
+        throw GradleException("Release keystore file does not exist: $releaseKeystorePath")
+    }
+}
+
+gradle.taskGraph.whenReady {
+    val executingReleasePackaging = allTasks.any { task ->
+        task.name.contains("Release", ignoreCase = true) &&
+            (task.name.startsWith("package") ||
+                task.name.startsWith("bundle") ||
+                task.name.startsWith("sign"))
+    }
+    if (executingReleasePackaging) {
+        if (!hasReleaseSigning || !file(releaseKeystorePath).isFile) {
+            throw GradleException(
+                "Release packaging task requires a valid release keystore; debug signing fallback is forbidden."
+            )
+        }
+    }
+}
+
+val resolvedVersionCode =
+    (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
+val resolvedVersionName =
+    (project.findProperty("versionName") as String?)?.takeIf { it.isNotBlank() } ?: "1.0.0"
+
 android {
     namespace = "com.xpelevator.app"
     compileSdk = 35
@@ -12,14 +59,28 @@ android {
         applicationId = "com.xpelevator.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseKeystorePath)
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

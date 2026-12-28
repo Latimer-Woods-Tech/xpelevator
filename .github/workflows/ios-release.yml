@@ -1,0 +1,319 @@
+name: iOS Release (Zero-OIDC 3-Job)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Build mode: unsigned (CI/verification) or signed (main-only release)'
+        required: true
+        default: 'unsigned'
+        type: choice
+        options:
+          - unsigned
+          - signed
+      skip_upload:
+        description: 'Skip App Store Connect upload after signed export'
+        required: true
+        default: true
+        type: boolean
+      expected_sha:
+        description: 'Required for signed mode: exact 40-char lowercase hex commit SHA on main'
+        required: false
+        default: ''
+
+concurrency:
+  group: ios-release-${{ github.ref }}-${{ inputs.mode }}
+  cancel-in-progress: ${{ inputs.mode != 'signed' }}
+
+permissions:
+  contents: read
+
+jobs:
+  unsigned:
+    name: Build & Test iOS (Unsigned)
+    if: inputs.mode == 'unsigned'
+    permissions:
+      contents: read
+    # hosted-runner-justified: macOS and Xcode Simulator required for native SwiftUI iOS build and XCTest
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate release rail contract and AppIcon
+        run: node --test scripts/native-release-rails.test.mjs
+
+      - name: Ensure XcodeGen is available
+        run: which xcodegen || brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: apps/ios
+        run: xcodegen generate
+
+      - name: Lint Info.plist and PrivacyInfo.xcprivacy
+        working-directory: apps/ios
+        run: |
+          set -euo pipefail
+          plutil -lint Info.plist PrivacyInfo.xcprivacy
+
+      - name: Run iOS unit tests on Simulator
+        working-directory: apps/ios
+        run: |
+          set -euo pipefail
+          SIM_ID=$(xcrun simctl list devices available -j | node -e '
+            const fs = require("node:fs");
+            const data = JSON.parse(fs.readFileSync(0, "utf8"));
+            const devices = data.devices || {};
+            for (const runtime of Object.keys(devices).sort().reverse()) {
+              if (!runtime.includes("iOS")) continue;
+              for (const dev of devices[runtime]) {
+                if (dev.isAvailable && String(dev.name || "").includes("iPhone")) {
+                  process.stdout.write(dev.udid);
+                  process.exit(0);
+                }
+              }
+            }
+            process.exit(1);
+          ')
+          echo "Using simulator UDID: $SIM_ID"
+          xcodebuild test \
+            -project XPElevator.xcodeproj \
+            -scheme XPElevator \
+            -destination "id=$SIM_ID" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Build unsigned Release configuration
+        working-directory: apps/ios
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project XPElevator.xcodeproj \
+            -scheme XPElevator \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO
+
+  archive:
+    name: Build Unsigned XCArchive (Zero-OIDC)
+    if: inputs.mode == 'signed' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    # hosted-runner-justified: macOS and Xcode required for native SwiftUI iOS archive build
+    runs-on: macos-15
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Enforce main ref and expected_sha guard
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "::error::Signed release requires refs/heads/main (got $GITHUB_REF)"; exit 1; }
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::expected_sha must be 40 lowercase hex characters"; exit 1; }
+          [ "$EXPECTED_SHA" = "$GITHUB_SHA" ] || { echo "::error::GITHUB_SHA ($GITHUB_SHA) does not match expected_sha ($EXPECTED_SHA)"; exit 1; }
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate release rail contract and AppIcon
+        run: node --test scripts/native-release-rails.test.mjs
+
+      - name: Ensure XcodeGen is available
+        run: which xcodegen || brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: apps/ios
+        run: xcodegen generate
+
+      - name: Lint Info.plist and PrivacyInfo.xcprivacy
+        working-directory: apps/ios
+        run: |
+          set -euo pipefail
+          plutil -lint Info.plist PrivacyInfo.xcprivacy
+
+      - name: Run iOS unit tests on Simulator
+        working-directory: apps/ios
+        run: |
+          set -euo pipefail
+          SIM_ID=$(xcrun simctl list devices available -j | node -e '
+            const fs = require("node:fs");
+            const data = JSON.parse(fs.readFileSync(0, "utf8"));
+            const devices = data.devices || {};
+            for (const runtime of Object.keys(devices).sort().reverse()) {
+              if (!runtime.includes("iOS")) continue;
+              for (const dev of devices[runtime]) {
+                if (dev.isAvailable && String(dev.name || "").includes("iPhone")) {
+                  process.stdout.write(dev.udid);
+                  process.exit(0);
+                }
+              }
+            }
+            process.exit(1);
+          ')
+          xcodebuild test \
+            -project XPElevator.xcodeproj \
+            -scheme XPElevator \
+            -destination "id=$SIM_ID" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Archive unsigned Release XCArchive
+        working-directory: apps/ios
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          BUILD_NUMBER="$(( 10000 + RUN_NUMBER ))"
+          xcodebuild archive \
+            -project XPElevator.xcodeproj \
+            -scheme XPElevator \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/XPElevator.xcarchive" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO
+
+      - name: Upload unsigned XCArchive artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: xpelevator-ios-xcarchive
+          path: ${{ runner.temp }}/XPElevator.xcarchive
+          retention-days: 7
+
+  signed:
+    name: Sign & Export IPA (WIF-Isolated)
+    needs: archive
+    if: inputs.mode == 'signed' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
+    # hosted-runner-justified: macOS and Xcode required for App Store Connect IPA export and upload
+    runs-on: macos-15
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Enforce main ref and expected_sha guard
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "::error::Signed release requires refs/heads/main (got $GITHUB_REF)"; exit 1; }
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::expected_sha must be 40 lowercase hex characters"; exit 1; }
+          [ "$EXPECTED_SHA" = "$GITHUB_SHA" ] || { echo "::error::GITHUB_SHA ($GITHUB_SHA) does not match expected_sha ($EXPECTED_SHA)"; exit 1; }
+
+      - name: Download unsigned XCArchive artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: xpelevator-ios-xcarchive
+          path: ${{ runner.temp }}/XPElevator.xcarchive
+
+      - name: Authenticate to GCP via WIF
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: projects/891842778224/locations/global/workloadIdentityPools/github-factory/providers/github
+          service_account: factory-sa@factory-495015.iam.gserviceaccount.com
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: Fetch ASC key, revoke GCP credentials, and export IPA
+        env:
+          SKIP_UPLOAD: ${{ inputs.skip_upload }}
+        run: |
+          set -euo pipefail
+          umask 077
+          ASC_DIR="$RUNNER_TEMP/asc"
+          mkdir -p "$ASC_DIR"
+          chmod 700 "$ASC_DIR"
+          KEY_PATH=""
+          cleanup() {
+            rm -rf "$ASC_DIR" "$HOME/.appstoreconnect" \
+              "${GOOGLE_APPLICATION_CREDENTIALS:-}" \
+              "${CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE:-}" \
+              "${GOOGLE_GHA_CREDS_PATH:-}" \
+              "$RUNNER_TEMP"/gha-creds-*.json
+          }
+          trap cleanup EXIT
+
+          KEY_ID="$(gcloud secrets versions access 1 --secret=ASC_KEY_ID --project=factory-495015 --quiet | tr -d '\r\n\357\273\277')"
+          ISSUER_ID="$(gcloud secrets versions access 1 --secret=ASC_ISSUER_ID --project=factory-495015 --quiet | tr -d '\r\n\357\273\277')"
+          [ -n "$KEY_ID" ] && [ -n "$ISSUER_ID" ] || { echo "::error::ASC_KEY_ID or ASC_ISSUER_ID empty"; exit 1; }
+          echo "::add-mask::$KEY_ID"
+          echo "::add-mask::$ISSUER_ID"
+
+          KEY_PATH="$ASC_DIR/AuthKey_${KEY_ID}.p8"
+          gcloud secrets versions access 1 --secret=ASC_PRIVATE_KEY --project=factory-495015 --quiet | tr -d '\r\357\273\277' > "$KEY_PATH"
+          chmod 600 "$KEY_PATH"
+          [ -s "$KEY_PATH" ] || { echo "::error::ASC_PRIVATE_KEY empty"; exit 1; }
+
+          # Immediately revoke and unset GCP credentials before invoking xcodebuild -exportArchive
+          gcloud auth revoke --all --quiet || true
+          rm -f "${GOOGLE_APPLICATION_CREDENTIALS:-}" "${CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE:-}" "${GOOGLE_GHA_CREDS_PATH:-}" "$RUNNER_TEMP"/gha-creds-*.json
+          unset GOOGLE_APPLICATION_CREDENTIALS CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE GOOGLE_GHA_CREDS_PATH
+          {
+            echo "GOOGLE_APPLICATION_CREDENTIALS="
+            echo "CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE="
+            echo "GOOGLE_GHA_CREDS_PATH="
+          } >> "$GITHUB_ENV"
+
+          /usr/libexec/PlistBuddy \
+            -c "Add :method string app-store-connect" \
+            -c "Add :destination string export" \
+            -c "Add :signingStyle string automatic" \
+            -c "Add :teamID string 22W56AM87W" \
+            "$RUNNER_TEMP/ExportOptions.plist"
+
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/XPElevator.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID"
+
+          IPA="$(find "$RUNNER_TEMP/export" -name '*.ipa' | head -n 1)"
+          [ -s "$IPA" ] || { echo "::error::Exported IPA missing"; exit 1; }
+
+          if [ "$SKIP_UPLOAD" != "true" ]; then
+            xcrun altool --upload-app -t ios -f "$IPA" \
+              --apiKey "$KEY_ID" \
+              --apiIssuer "$ISSUER_ID"
+          else
+            echo "skip_upload=true — skipping App Store Connect upload"
+          fi
+
+      - name: Upload signed IPA artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: xpelevator-ios-signed-ipa
+          path: ${{ runner.temp }}/export/*.ipa
+          retention-days: 14
+
+      - name: Verify ASC key and GCP credential cleanup
+        if: always()
+        run: |
+          set -euo pipefail
+          rm -rf "$RUNNER_TEMP/asc" "$HOME/.appstoreconnect" "$RUNNER_TEMP"/gha-creds-*.json \
+            "${GOOGLE_APPLICATION_CREDENTIALS:-}" "${CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE:-}" "${GOOGLE_GHA_CREDS_PATH:-}"
+          if find "$RUNNER_TEMP" "$HOME/.appstoreconnect" \( -name 'AuthKey_*.p8' -o -name 'gha-creds-*.json' \) 2>/dev/null | grep -q .; then
+            echo "::error::Sensitive ASC key or GCP credential file remained on disk"
+            exit 1
+          fi
+          echo "Verified: ASC key and GCP credential files removed"

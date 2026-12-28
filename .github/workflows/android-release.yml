@@ -1,0 +1,209 @@
+name: Android Release (Signed Play AAB)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Semver versionName (e.g. 1.0.0)'
+        required: false
+        default: '1.0.0'
+      version_code:
+        description: 'Positive integer versionCode (blank = 10000 + run_number)'
+        required: false
+        default: ''
+      expected_sha:
+        description: 'Exact 40-char lowercase hex commit SHA on main'
+        required: true
+        default: ''
+      track:
+        description: 'Google Play track'
+        required: false
+        default: 'internal'
+        type: choice
+        options:
+          - internal
+          - alpha
+          - beta
+          - production
+      skip_upload:
+        description: 'Build signed AAB only, skip Play Store upload'
+        required: false
+        default: true
+        type: boolean
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Build & Sign Play AAB
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
+    # hosted-runner-justified: Android SDK build tools require x86_64
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Enforce main ref and expected_sha guard
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "::error::Android release requires refs/heads/main (got $GITHUB_REF)"; exit 1; }
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::expected_sha must be 40 lowercase hex characters"; exit 1; }
+          [ "$EXPECTED_SHA" = "$GITHUB_SHA" ] || { echo "::error::GITHUB_SHA ($GITHUB_SHA) does not match expected_sha ($EXPECTED_SHA)"; exit 1; }
+
+      - name: Validate semver version inputs
+        id: version
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          INPUT_VERSION_CODE: ${{ inputs.version_code }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          VERSION_NAME="${VERSION_NAME:-1.0.0}"
+          [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "::error::VERSION_NAME must match semver X.Y.Z (got: $VERSION_NAME)"
+            exit 1
+          }
+          if [ -n "$INPUT_VERSION_CODE" ]; then
+            [[ "$INPUT_VERSION_CODE" =~ ^[1-9][0-9]{0,9}$ ]] || {
+              echo "::error::VERSION_CODE must be a positive integer"
+              exit 1
+            }
+            VERSION_CODE="$INPUT_VERSION_CODE"
+          else
+            VERSION_CODE="$(( 10000 + RUN_NUMBER ))"
+          fi
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate release rail contract
+        run: node --test scripts/native-release-rails.test.mjs
+
+      - name: Authenticate to GCP via WIF
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: projects/891842778224/locations/global/workloadIdentityPools/github-factory/providers/github
+          service_account: factory-sa@factory-495015.iam.gserviceaccount.com
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: Fetch release signing material from GCP Secret Manager and revoke GCP credentials
+        env:
+          SKIP_UPLOAD: ${{ inputs.skip_upload }}
+        run: |
+          set -euo pipefail
+          umask 077
+          KS="$RUNNER_TEMP/release.jks"
+          PLAY_SA="$RUNNER_TEMP/play-sa.json"
+
+          gcloud secrets versions access 1 --secret=xpelevator-android-keystore-b64 --project=factory-495015 --quiet \
+            | tr -d '\r\357\273\277' | base64 -d > "$KS"
+          chmod 600 "$KS"
+          PW="$(gcloud secrets versions access 1 --secret=xpelevator-android-keystore-password --project=factory-495015 --quiet | tr -d '\r\n\357\273\277')"
+          [ -s "$KS" ] && [ -n "$PW" ] || { echo "::error::Android release keystore or password missing"; exit 1; }
+          echo "::add-mask::$PW"
+
+          if [ "$SKIP_UPLOAD" != "true" ]; then
+            gcloud secrets versions access 1 --secret=GOOGLE_PLAY_SERVICE_ACCOUNT_JSON --project=factory-495015 --quiet \
+              | sed $'1s/^\xEF\xBB\xBF//' > "$PLAY_SA"
+            chmod 600 "$PLAY_SA"
+            [ -s "$PLAY_SA" ] || { echo "::error::GOOGLE_PLAY_SERVICE_ACCOUNT_JSON missing"; exit 1; }
+          fi
+
+          # Immediately revoke and unset GCP credentials before running Gradle
+          gcloud auth revoke --all --quiet || true
+          rm -f "${GOOGLE_APPLICATION_CREDENTIALS:-}" "${CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE:-}" "${GOOGLE_GHA_CREDS_PATH:-}" "$RUNNER_TEMP"/gha-creds-*.json
+          unset GOOGLE_APPLICATION_CREDENTIALS CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE GOOGLE_GHA_CREDS_PATH
+          {
+            echo "GOOGLE_APPLICATION_CREDENTIALS="
+            echo "CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE="
+            echo "GOOGLE_GHA_CREDS_PATH="
+            echo "KEYSTORE_FILE=$KS"
+            echo "KEY_ALIAS=xpelevator-upload"
+          } >> "$GITHUB_ENV"
+          {
+            printf 'KEYSTORE_PASSWORD<<__XP_SECRET_EOF__\n%s\n__XP_SECRET_EOF__\n' "$PW"
+            printf 'KEY_PASSWORD<<__XP_SECRET_EOF__\n%s\n__XP_SECRET_EOF__\n' "$PW"
+          } >> "$GITHUB_ENV"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          accept-android-sdk-licenses: true
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Run unit tests and build signed Play AAB
+        working-directory: apps/android
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.VERSION_NAME }}
+          VERSION_CODE: ${{ steps.version.outputs.VERSION_CODE }}
+        run: |
+          set -euo pipefail
+          gradle testDebugUnitTest bundleRelease --no-daemon \
+            -PversionName="$VERSION_NAME" \
+            -PversionCode="$VERSION_CODE"
+
+      - name: Verify signed AAB
+        id: aab
+        working-directory: apps/android
+        run: |
+          set -euo pipefail
+          AAB="$(find app/build/outputs/bundle/release -name '*.aab' | head -n 1)"
+          [ -s "$AAB" ] || { echo "::error::Signed AAB missing"; exit 1; }
+          jarsigner -verify "$AAB" | grep -q "jar verified"
+          cp "$AAB" "$RUNNER_TEMP/xpelevator-release.aab"
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/xpelevator-release.aab" | cut -d' ' -f1)"
+          echo "path=$RUNNER_TEMP/xpelevator-release.aab" >> "$GITHUB_OUTPUT"
+
+      - name: Upload signed AAB artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: xpelevator-android-release-aab
+          path: ${{ runner.temp }}/xpelevator-release.aab
+          retention-days: 14
+
+      - name: Upload AAB to Google Play
+        if: inputs.skip_upload != true
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1
+        with:
+          serviceAccountJson: ${{ runner.temp }}/play-sa.json
+          packageName: com.xpelevator.app
+          releaseFiles: ${{ steps.aab.outputs.path }}
+          track: ${{ inputs.track }}
+          status: completed
+          releaseName: v${{ steps.version.outputs.VERSION_NAME }}
+
+      - name: Remove keystore and credentials
+        if: always()
+        run: |
+          set -euo pipefail
+          rm -f "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP/play-sa.json" "$RUNNER_TEMP"/gha-creds-*.json
