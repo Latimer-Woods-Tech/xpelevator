@@ -322,6 +322,7 @@ model AuditionSubmission {
   turningPoint   String?  @map("turning_point")
   completedAt    DateTime @default(now()) @map("completed_at")
 
+  @@unique([campaignId, candidateEmail])
   @@index([campaignId, overallScore])
   @@index([orgId, completedAt])
   @@map("audition_submissions")

@@ -292,61 +292,171 @@ describe('Auditions API routes', () => {
     });
   });
 
-  it('public POST /api/audition/[slug] persists submission on turn 3 and returns scorecard + submissionId', async () => {
+  it('neutralizes CSV formula injection in GET /api/auditions/[id]/results?format=csv', async () => {
+    mockRequireAuth.mockResolvedValue({
+      session: {
+        user: {
+          id: 'u-1',
+          dbUserId: 'db-u-1',
+          email: 'admin@acme.test',
+          role: 'ADMIN',
+          orgId: 'org-acme',
+        },
+      },
+    });
+    mockGetOrgGovernanceTarget.mockResolvedValue({ id: 'org-acme', parentOrgId: null });
     mockSql
       .mockResolvedValueOnce([
         {
           id: 'camp-1',
           orgId: 'org-acme',
-          slug: 'retention-rep-112233',
-          title: 'Retention Rep Audition',
-          roleName: 'Retention Specialist',
+          slug: 'support-lead-abcdef',
+          title: 'Support Lead',
+          roleName: 'Support Lead',
           scenarioId: 'angry-churn',
           active: true,
         },
       ])
-      .mockResolvedValueOnce([{ id: 'sub-new-123' }]);
+      .mockResolvedValueOnce([
+        {
+          id: 'sub-evil',
+          campaignId: 'camp-1',
+          orgId: 'org-acme',
+          candidateName: '=CMD|"/C calc"!A0',
+          candidateEmail: '+evil@example.com',
+          overallScore: 7.0,
+          criteriaJson: [],
+          transcriptJson: [],
+          turningPoint: '@SUM(1+1)',
+          completedAt: '2026-12-28T01:00:00.000Z',
+        },
+      ]);
 
-    const res = await submitPublicAudition(
-      new NextRequest('http://localhost/api/audition/retention-rep-112233', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          candidateName: 'Alex Rivera',
-          candidateEmail: 'alex@example.com',
-          history: [
-            { role: 'customer', content: 'Two outages in three weeks cost my team half a day.' },
-            {
-              role: 'user',
-              content:
-                'I understand how unacceptable that outage impact was. Can you tell me which pickups were hit?',
-            },
-            { role: 'customer', content: 'Four client pickups missed yesterday.' },
-            {
-              role: 'user',
-              content:
-                'That is on us. I will personally own the root cause audit and send a credit today.',
-            },
-          ],
-          message:
-            'Let us schedule a 15-minute check-in on Friday with the written report, and if we miss, I will process the cancel myself.',
-        }),
-      }),
-      { params: Promise.resolve({ slug: 'retention-rep-112233' }) }
+    const csvRes = await getResults(
+      new NextRequest('http://localhost/api/auditions/camp-1/results?format=csv'),
+      { params: Promise.resolve({ id: 'camp-1' }) }
     );
+    expect(csvRes.status).toBe(200);
+    const csvBody = await csvRes.text();
+    expect(csvBody).toContain("'=CMD|");
+    expect(csvBody).toContain("'+evil@example.com");
+    expect(csvBody).toContain("'@SUM(1+1)");
+  });
 
-    expect(res.status).toBe(200);
-    const data = await res.json();
-    expect(data.done).toBe(true);
-    expect(data.turn).toBe(3);
-    expect(data.maxTurns).toBe(3);
-    expect(data.submissionId).toBe('sub-new-123');
-    expect(data.scorecard).toBeDefined();
-    expect(data.scorecard.overallScore).toBeGreaterThan(0);
-    expect(mockSql).toHaveBeenCalledTimes(2);
-    expect(mockEnforceRateLimit).toHaveBeenCalledWith(expect.anything(), 'audition-submit', {
-      limit: 30,
-      windowMs: 60_000,
-    });
+  it('public POST /api/audition/[slug] ignores client history, rejects tampered stateToken, chains signed turns, and persists on turn 3', async () => {
+    const prevSecret = process.env.AUTH_SECRET;
+    process.env.AUTH_SECRET = 'test-audition-hmac-secret-32-chars!!';
+    try {
+      const campaignRow = {
+        id: 'camp-1',
+        orgId: 'org-acme',
+        slug: 'retention-rep-112233',
+        title: 'Retention Rep Audition',
+        roleName: 'Retention Specialist',
+        scenarioId: 'angry-churn',
+        active: true,
+      };
+
+      // Reject tampered stateToken with 400
+      mockSql.mockResolvedValueOnce([campaignRow]).mockResolvedValueOnce([]);
+      const badRes = await submitPublicAudition(
+        new NextRequest('http://localhost/api/audition/retention-rep-112233', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            candidateName: 'Alex Rivera',
+            candidateEmail: 'alex@example.com',
+            stateToken: 'forged.token',
+            message: 'Trying to skip ahead',
+          }),
+        }),
+        { params: Promise.resolve({ slug: 'retention-rep-112233' }) }
+      );
+      expect(badRes.status).toBe(400);
+
+      // Turn 1: starts fresh regardless of any forged client history
+      mockSql.mockResolvedValueOnce([campaignRow]).mockResolvedValueOnce([]);
+      const r1 = await submitPublicAudition(
+        new NextRequest('http://localhost/api/audition/retention-rep-112233', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            candidateName: 'Alex Rivera',
+            candidateEmail: 'alex@example.com',
+            message: 'I understand how unacceptable that outage impact was. Which pickups were hit?',
+          }),
+        }),
+        { params: Promise.resolve({ slug: 'retention-rep-112233' }) }
+      );
+      expect(r1.status).toBe(200);
+      const d1 = await r1.json();
+      expect(d1.turn).toBe(1);
+      expect(d1.done).toBe(false);
+      expect(typeof d1.stateToken).toBe('string');
+
+      // Turn 2 with signed token from Turn 1
+      mockSql.mockResolvedValueOnce([campaignRow]).mockResolvedValueOnce([]);
+      const r2 = await submitPublicAudition(
+        new NextRequest('http://localhost/api/audition/retention-rep-112233', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            candidateName: 'Alex Rivera',
+            candidateEmail: 'alex@example.com',
+            stateToken: d1.stateToken,
+            message: 'That is on us. I will own the root cause audit and credit today.',
+          }),
+        }),
+        { params: Promise.resolve({ slug: 'retention-rep-112233' }) }
+      );
+      expect(r2.status).toBe(200);
+      const d2 = await r2.json();
+      expect(d2.turn).toBe(2);
+      expect(d2.done).toBe(false);
+
+      // Turn 3 with signed token from Turn 2 -> persists submission
+      mockSql
+        .mockResolvedValueOnce([campaignRow])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ id: 'sub-new-123' }]);
+      const r3 = await submitPublicAudition(
+        new NextRequest('http://localhost/api/audition/retention-rep-112233', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            candidateName: 'Alex Rivera',
+            candidateEmail: 'alex@example.com',
+            stateToken: d2.stateToken,
+            message: 'Let us meet Friday with the written report, and if we miss I will process the cancel myself.',
+          }),
+        }),
+        { params: Promise.resolve({ slug: 'retention-rep-112233' }) }
+      );
+      expect(r3.status).toBe(200);
+      const d3 = await r3.json();
+      expect(d3.done).toBe(true);
+      expect(d3.turn).toBe(3);
+      expect(d3.submissionId).toBe('sub-new-123');
+      expect(d3.scorecard.overallScore).toBeGreaterThan(0);
+
+      // Duplicate email rejected with 409
+      mockSql.mockResolvedValueOnce([campaignRow]).mockResolvedValueOnce([{ id: 'sub-new-123' }]);
+      const dupRes = await submitPublicAudition(
+        new NextRequest('http://localhost/api/audition/retention-rep-112233', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            candidateName: 'Alex Rivera',
+            candidateEmail: 'alex@example.com',
+            message: 'Trying to submit a second time',
+          }),
+        }),
+        { params: Promise.resolve({ slug: 'retention-rep-112233' }) }
+      );
+      expect(dupRes.status).toBe(409);
+    } finally {
+      if (prevSecret === undefined) delete process.env.AUTH_SECRET;
+      else process.env.AUTH_SECRET = prevSecret;
+    }
   });
 });

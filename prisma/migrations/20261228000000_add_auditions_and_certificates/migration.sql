@@ -52,6 +52,9 @@ CREATE UNIQUE INDEX "audition_campaigns_slug_key" ON "audition_campaigns"("slug"
 CREATE INDEX "audition_campaigns_org_id_created_at_idx" ON "audition_campaigns"("org_id", "created_at");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "audition_submissions_campaign_id_candidate_email_key" ON "audition_submissions"("campaign_id", "candidate_email");
+
+-- CreateIndex
 CREATE INDEX "audition_submissions_campaign_id_overall_score_idx" ON "audition_submissions"("campaign_id", "overall_score");
 
 -- CreateIndex

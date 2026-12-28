@@ -2,11 +2,12 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { sql } from '@/lib/db';
 import { enforceRateLimit } from '@/lib/rate-limit';
+import { getRuntimeEnv } from '@/lib/runtime-env';
 import { getGroqClient, type ChatMessage } from '@/lib/groq-fetch';
+import { CUSTOMER_MODEL_FAST } from '@/lib/ai';
 import {
   SANDBOX_MAX_TURNS,
   SANDBOX_MAX_MESSAGE_CHARS,
-  SANDBOX_MAX_HISTORY_MESSAGES,
   isSandboxScenarioId,
   getPublicSandboxScenarios,
   getSandboxScenarioInternal,
@@ -14,23 +15,11 @@ import {
   scoreSandboxTranscript,
   type SandboxMessage,
 } from '@/lib/sandbox';
-import { isValidCandidateEmail } from '@/lib/auditions';
-
-const AUDITION_MODEL = 'llama-3.3-70b-versatile';
-
-function isValidHistory(input: unknown): input is SandboxMessage[] {
-  if (!Array.isArray(input)) return false;
-  if (input.length > SANDBOX_MAX_HISTORY_MESSAGES) return false;
-  return input.every(
-    (item) =>
-      typeof item === 'object' &&
-      item !== null &&
-      ((item as Record<string, unknown>).role === 'customer' ||
-        (item as Record<string, unknown>).role === 'user') &&
-      typeof (item as Record<string, unknown>).content === 'string' &&
-      ((item as Record<string, unknown>).content as string).length <= SANDBOX_MAX_MESSAGE_CHARS * 2
-  );
-}
+import {
+  isValidCandidateEmail,
+  signAuditionState,
+  verifyAuditionState,
+} from '@/lib/auditions';
 
 /**
  * GET /api/audition/[slug]
@@ -69,33 +58,30 @@ export async function GET(
   }
 
   const campaign = campaigns[0];
-  const publicScenario = getPublicSandboxScenarios().find(
-    (s) => s.id === String(campaign.scenarioId)
-  );
+  const scenarioId = String(campaign.scenarioId);
+  const publicScenario = getPublicSandboxScenarios().find((s) => s.id === scenarioId);
 
   if (!publicScenario) {
-    return NextResponse.json(
-      { error: 'Audition scenario is unavailable' },
-      { status: 404 }
-    );
+    return NextResponse.json({ error: 'Audition scenario is unavailable' }, { status: 404 });
   }
 
-  return NextResponse.json(
-    {
-      slug: String(campaign.slug),
-      title: String(campaign.title),
-      roleName: String(campaign.roleName),
-      scenario: publicScenario,
-    },
-    { headers: { 'Cache-Control': 'no-store' } }
-  );
+  return NextResponse.json({
+    slug: String(campaign.slug),
+    title: String(campaign.title),
+    roleName: String(campaign.roleName),
+    scenario: publicScenario,
+  });
 }
 
 /**
  * POST /api/audition/[slug]
- * Public candidate turn endpoint. Runs the 3-turn simulated customer loop
- * (optional Groq with deterministic fallback) and persists the scored
- * submission into `audition_submissions` on turn 3.
+ * Public candidate turn endpoint with server-signed HMAC turn-state tokens
+ * (never trusts client-supplied history!) and per-email duplicate protection.
+ *
+ * Turn 1: omit `stateToken` → server starts from empty verified history and
+ *         returns a signed `stateToken`.
+ * Turns 2..3: pass server-issued `stateToken` → server verifies HMAC, slug,
+ *             and email, reconstructs verified history, and persists on Turn 3.
  */
 export async function POST(
   request: NextRequest,
@@ -107,15 +93,26 @@ export async function POST(
   });
   if (limited) return limited;
 
+  const authSecret = getRuntimeEnv('AUTH_SECRET');
+  if (!authSecret) {
+    return NextResponse.json({ error: 'Audition signing is unavailable' }, { status: 503 });
+  }
+
   const { slug } = await context.params;
 
-  let body: Record<string, unknown>;
+  let body: {
+    candidateName?: unknown;
+    candidateEmail?: unknown;
+    message?: unknown;
+    stateToken?: unknown;
+  };
   try {
-    const parsed = await request.json();
-    if (typeof parsed !== 'object' || parsed === null) {
-      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
-    }
-    body = parsed as Record<string, unknown>;
+    body = (await request.json()) as {
+      candidateName?: unknown;
+      candidateEmail?: unknown;
+      message?: unknown;
+      stateToken?: unknown;
+    };
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
@@ -147,14 +144,6 @@ export async function POST(
     );
   }
 
-  const historyInput = body.history === undefined ? [] : body.history;
-  if (!isValidHistory(historyInput)) {
-    return NextResponse.json(
-      { error: `history must be an array of at most ${SANDBOX_MAX_HISTORY_MESSAGES} messages` },
-      { status: 400 }
-    );
-  }
-
   const campaigns = await sql`
     SELECT
       id,
@@ -182,9 +171,44 @@ export async function POST(
     return NextResponse.json({ error: 'Audition scenario is unavailable' }, { status: 404 });
   }
 
-  const scenario = getSandboxScenarioInternal(scenarioIdRaw);
-  const userTurnsSoFar = historyInput.filter((m) => m.role === 'user').length;
-  const turn = userTurnsSoFar + 1;
+  // Enforce 1 submission per (campaign_id, candidate_email) to prevent leaderboard stuffing.
+  const existingSub = await sql`
+    SELECT id
+    FROM audition_submissions
+    WHERE campaign_id = ${String(campaign.id)}
+      AND candidate_email = ${candidateEmail}
+    LIMIT 1
+  `;
+  if (existingSub.length > 0) {
+    return NextResponse.json(
+      { error: 'This email has already completed this audition.' },
+      { status: 409 }
+    );
+  }
+
+  // Reconstruct turn count & history strictly from server-signed `stateToken`.
+  let verifiedHistory: SandboxMessage[] = [];
+  let turn = 1;
+
+  if (body.stateToken !== undefined && body.stateToken !== null && body.stateToken !== '') {
+    if (typeof body.stateToken !== 'string') {
+      return NextResponse.json({ error: 'Invalid audition state token' }, { status: 400 });
+    }
+    const verified = await verifyAuditionState(
+      body.stateToken,
+      authSecret,
+      slug,
+      candidateEmail
+    );
+    if (!verified) {
+      return NextResponse.json(
+        { error: 'Audition session token is invalid or expired. Please restart.' },
+        { status: 400 }
+      );
+    }
+    verifiedHistory = verified.history;
+    turn = verified.turn + 1;
+  }
 
   if (turn > SANDBOX_MAX_TURNS) {
     return NextResponse.json(
@@ -193,13 +217,14 @@ export async function POST(
     );
   }
 
+  const scenario = getSandboxScenarioInternal(scenarioIdRaw);
   const transcriptBeforeReply: SandboxMessage[] =
-    historyInput.length === 0
+    verifiedHistory.length === 0
       ? [
           { role: 'customer', content: scenario.openingLine },
           { role: 'user', content: trimmedMessage },
         ]
-      : [...historyInput, { role: 'user', content: trimmedMessage }];
+      : [...verifiedHistory, { role: 'user', content: trimmedMessage }];
 
   let reply = getDeterministicSandboxReply(scenarioIdRaw, turn - 1, trimmedMessage);
 
@@ -214,10 +239,11 @@ export async function POST(
     ];
 
     const completion = await groq.chatCompletion({
-      model: AUDITION_MODEL,
+      model: CUSTOMER_MODEL_FAST,
       messages: chatMessages,
       temperature: 0.7,
-      max_tokens: 160,
+      max_tokens: 180,
+      reasoning_effort: 'low',
     });
 
     const content = completion?.choices?.[0]?.message?.content?.trim();
@@ -236,6 +262,7 @@ export async function POST(
   const done = turn >= SANDBOX_MAX_TURNS;
   let scorecard = undefined;
   let submissionId: string | null = null;
+  let nextStateToken: string | undefined = undefined;
 
   if (done) {
     scorecard = scoreSandboxTranscript(scenarioIdRaw, fullTranscript);
@@ -264,19 +291,35 @@ export async function POST(
         ${scorecard.turningPointQuote},
         NOW()
       )
+      ON CONFLICT (campaign_id, candidate_email) DO NOTHING
       RETURNING id
     `;
-    submissionId = inserted[0]?.id ? String(inserted[0].id) : null;
+    if (inserted.length === 0) {
+      return NextResponse.json(
+        { error: 'This email has already completed this audition.' },
+        { status: 409 }
+      );
+    }
+    submissionId = String(inserted[0].id);
+  } else {
+    nextStateToken = await signAuditionState(
+      {
+        slug,
+        candidateEmail,
+        turn,
+        history: fullTranscript,
+      },
+      authSecret
+    );
   }
 
-  return NextResponse.json(
-    {
-      reply,
-      turn,
-      maxTurns: SANDBOX_MAX_TURNS,
-      done,
-      ...(scorecard ? { scorecard, submissionId } : {}),
-    },
-    { headers: { 'Cache-Control': 'no-store' } }
-  );
+  return NextResponse.json({
+    reply,
+    turn,
+    maxTurns: SANDBOX_MAX_TURNS,
+    done,
+    ...(nextStateToken ? { stateToken: nextStateToken } : {}),
+    ...(scorecard ? { scorecard } : {}),
+    ...(submissionId ? { submissionId } : {}),
+  });
 }

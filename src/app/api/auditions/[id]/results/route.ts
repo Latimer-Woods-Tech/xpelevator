@@ -4,7 +4,7 @@ import { sql } from '@/lib/db';
 import { requireAuth, AuthError } from '@/lib/auth-api';
 import { getOrgGovernanceTarget } from '@/lib/org-guard';
 import { canAccessOrg } from '@/lib/org-hierarchy';
-import { rankAuditionSubmissions } from '@/lib/auditions';
+import { rankAuditionSubmissions, sanitizeCsvCell } from '@/lib/auditions';
 import { toCsv } from '@/lib/csv';
 
 interface RawSubmissionRow {
@@ -111,10 +111,10 @@ export async function GET(
       ],
       submissions.map((s) => [
         s.rank,
-        s.candidateName,
-        s.candidateEmail,
+        sanitizeCsvCell(s.candidateName),
+        sanitizeCsvCell(s.candidateEmail),
         s.overallScore.toFixed(1),
-        s.turningPoint ?? '',
+        sanitizeCsvCell(s.turningPoint ?? ''),
         s.completedAt instanceof Date ? s.completedAt.toISOString() : s.completedAt,
       ])
     );

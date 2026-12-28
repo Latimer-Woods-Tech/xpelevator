@@ -30,6 +30,7 @@ export default function AuditionPage() {
   const [started, setStarted] = useState(false);
 
   const [messages, setMessages] = useState<SandboxMessage[]>([]);
+  const [stateToken, setStateToken] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [turn, setTurn] = useState(0);
   const [maxTurns, setMaxTurns] = useState(3);
@@ -114,7 +115,6 @@ export default function AuditionPage() {
     setSubmitting(true);
     setTurnError(null);
 
-    const historyToSend = messages;
     try {
       const res = await fetch(`/api/audition/${encodeURIComponent(audition.slug)}`, {
         method: 'POST',
@@ -123,7 +123,7 @@ export default function AuditionPage() {
           candidateName: candidateName.trim(),
           candidateEmail: candidateEmail.trim(),
           message: trimmed,
-          history: historyToSend,
+          ...(stateToken ? { stateToken } : {}),
         }),
       });
 
@@ -133,6 +133,7 @@ export default function AuditionPage() {
         turn?: number;
         maxTurns?: number;
         done?: boolean;
+        stateToken?: string;
         scorecard?: SandboxScorecard;
         submissionId?: string | null;
       } | null;
@@ -142,8 +143,12 @@ export default function AuditionPage() {
         return;
       }
 
+      if (data.stateToken) {
+        setStateToken(data.stateToken);
+      }
+
       setMessages([
-        ...historyToSend,
+        ...messages,
         { role: 'user', content: trimmed },
         { role: 'customer', content: data.reply },
       ]);
