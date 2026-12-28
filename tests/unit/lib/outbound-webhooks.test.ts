@@ -63,13 +63,23 @@ describe('outbound-webhooks — SSRF URL validation', () => {
     expect(validateWebhookUrl('https://172.32.0.1/hook').ok).toBe(true);
   });
 
-  it('blocks IPv6 loopback, ULA (fc/fd), link-local (fe80), and IPv4-mapped addresses', () => {
+  it('blocks raw IPv6 literals (loopback, ULA, link-local, IPv4-mapped, IPv4-compatible, NAT64) and CGNAT/obfuscated IPv4', () => {
     const blocked = [
       'https://[::1]/hook',
       'https://[fc00::1]/hook',
       'https://[fd12:3456::1]/hook',
       'https://[fe80::1]/hook',
       'https://[::ffff:127.0.0.1]/hook',
+      'https://[::ffff:169.254.169.254]/hook',
+      'https://[::192.168.1.1]/hook',
+      'https://[::172.16.0.1]/hook',
+      'https://[::169.254.169.254]/hook',
+      'https://[64:ff9b::192.168.1.1]/hook',
+      'https://[2002:c0a8:0101::1]/hook',
+      'https://100.64.0.1/hook',
+      'https://100.100.100.200/hook',
+      'https://2130706433/hook',
+      'https://0x7f000001/hook',
     ];
     for (const url of blocked) {
       expect(validateWebhookUrl(url).ok, `expected ${url} to be blocked`).toBe(false);

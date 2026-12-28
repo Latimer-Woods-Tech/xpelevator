@@ -44,41 +44,14 @@ function isBlockedIpv4(host: string): boolean {
   return false;
 }
 
-function isBlockedIpv6(host: string): boolean {
+function isRawIpv6Literal(host: string): boolean {
   const unwrapped =
     host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
-  if (!unwrapped.includes(':')) return false;
-
-  const lower = unwrapped.toLowerCase();
-  if (
-    lower === '::1' ||
-    lower === '::' ||
-    lower === '0:0:0:0:0:0:0:1' ||
-    lower === '0:0:0:0:0:0:0:0'
-  ) {
-    return true;
-  }
-  // Unique Local (fc00::/7), Link-Local (fe80::/10), Multicast (ff00::/8)
-  if (lower.startsWith('fc') || lower.startsWith('fd') || lower.startsWith('ff')) return true;
-  if (
-    lower.startsWith('fe8') ||
-    lower.startsWith('fe9') ||
-    lower.startsWith('fea') ||
-    lower.startsWith('feb')
-  ) {
-    return true;
-  }
-  // IPv4-mapped (::ffff:), deprecated IPv4-compatible (::7f00: etc.), and NAT64 (64:ff9b::)
-  if (
-    lower.startsWith('::ffff:') ||
-    lower.startsWith('::7f') ||
-    lower.startsWith('::a') ||
-    lower.startsWith('::0a') ||
-    lower.startsWith('64:ff9b:')
-  ) {
-    return true;
-  }
-  return false;
+  // Block all raw IPv6 literals (including loopback, ULA, link-local,
+  // IPv4-mapped ::ffff:/96, deprecated IPv4-compatible ::/96 such as
+  // [::192.168.1.1] -> [::c0a8:101], NAT64 64:ff9b::/96, 6to4, and Teredo).
+  // Legitimate HTTPS webhook destinations use DNS hostnames with TLS certs.
+  return unwrapped.includes(':');
 }
 
 function isBlockedHostname(hostname: string): boolean {
@@ -94,7 +67,7 @@ function isBlockedHostname(hostname: string): boolean {
   }
   // Reject pure integer/hex IPv4 obfuscation (e.g. 2130706433 or 0x7f000001)
   if (/^(0x[0-9a-f]+|\d+)$/i.test(normalized)) return true;
-  if (isBlockedIpv6(normalized)) return true;
+  if (isRawIpv6Literal(normalized)) return true;
   if (isBlockedIpv4(normalized)) return true;
   return false;
 }
@@ -102,7 +75,7 @@ function isBlockedHostname(hostname: string): boolean {
 /**
  * Validate an operator-supplied outbound webhook destination against SSRF at
  * registration time. Requires HTTPS, forbids embedded credentials, and blocks
- * localhost, internal TLDs, and all non-public IPv4/IPv6 ranges.
+ * localhost, internal TLDs, raw IPv6 literals, and all non-public IPv4 ranges.
  *
  * NOTE: Any future delivery worker MUST ALSO enforce `redirect: 'error'` and
  * egress/DNS IP validation at send time to prevent DNS rebinding and redirect SSRF.
