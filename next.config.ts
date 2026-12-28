@@ -24,7 +24,9 @@ import path from "path";
 //    today; all Groq/Telnyx calls are server-side). Tightening further to a
 //    nonce-based CSP (drop 'unsafe-inline' too) via middleware is tracked
 //    follow-up debt (needs the per-request nonce threaded through hydration).
-//  • connect-src 'self' — SSE (/api/chat) is same-origin. When Phase E1 adds
+//  • script-src / connect-src — permits Cloudflare Web Analytics beacon
+//    (`https://static.cloudflareinsights.com` script, `https://cloudflareinsights.com`
+//    beacon reporting). SSE (/api/chat) is same-origin; when Phase E1 adds
 //    browser-side ElevenLabs/Deepgram streaming, extend connect-src/media-src.
 //  • media-src blob: — voice-mode audio playback uses blob URLs.
 //  • Permissions-Policy — microphone=(self) MUST stay: browser voice mode uses
@@ -34,11 +36,11 @@ const BASE_CSP_DIRECTIVES = [
   "base-uri 'self'",
   "object-src 'none'",
   "form-action 'self'",
-  "script-src 'self' 'unsafe-inline'",
+  "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
-  "connect-src 'self'",
+  "connect-src 'self' https://cloudflareinsights.com",
   "media-src 'self' blob:",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
