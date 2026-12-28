@@ -16,6 +16,6 @@ export async function GET(request: Request) {
   if (limited) return limited;
 
   return NextResponse.json(getPublicPlanCatalog(), {
-    headers: { 'Cache-Control': 'public, max-age=300' },
+    headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=3600' },
   });
 }

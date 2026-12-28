@@ -165,6 +165,42 @@ export async function POST(request: Request) {
     };
 
     const fallbackDraft = compileScenarioDeterministic(scrubbed.redactedTranscript, opts);
+    const bridgePackId = `call-to-drill:${payload.source}`;
+
+    // Fast-path idempotency check (asserting s.org_id directly): if saving for
+    // an org and a scenario already exists for (orgId, bridgePackId, callId),
+    // return 200 immediately without spending LLM tokens. Concurrent races are
+    // closed atomically below via ON CONFLICT on scenarios_org_pack_scenario_key.
+    if (payload.save && resolvedOrgId) {
+      const existing = await sql`
+        SELECT s.id
+        FROM scenarios s
+        WHERE s.org_id = ${resolvedOrgId}
+          AND (
+            (s.source_pack_id = ${bridgePackId} AND s.source_scenario_key = ${payload.callId})
+            OR s.script->>'bridgeCallId' = ${payload.callId}
+          )
+        LIMIT 1
+      `;
+      if (existing.length > 0 && typeof existing[0]?.id === 'string') {
+        const existingId = existing[0].id;
+        return jsonNoStore(
+          {
+            source: payload.source,
+            callId: payload.callId,
+            draft: fallbackDraft,
+            piiRedacted: scrubbed.piiRedacted,
+            usedFallback: true,
+            saved: true,
+            deduplicated: true,
+            scenarioId: existingId,
+            drillUrl: `${BRANDED_ORIGIN}/simulate/${existingId}`,
+          },
+          200
+        );
+      }
+    }
+
     let draft = fallbackDraft;
     let usedFallback = true;
 
@@ -197,6 +233,7 @@ export async function POST(request: Request) {
 
     let scenarioId: string | null = null;
     let drillUrl: string | null = null;
+    let deduplicated = false;
 
     if (payload.save && resolvedOrgId) {
       const jobTitleId = await resolveOrCreateCallJobTitleId(resolvedOrgId);
@@ -210,7 +247,7 @@ export async function POST(request: Request) {
         bridgeCallId: payload.callId,
       };
 
-      const inserted = await sql`
+      const inserted = (await sql`
         INSERT INTO scenarios (
           id,
           org_id,
@@ -218,7 +255,9 @@ export async function POST(request: Request) {
           name,
           description,
           type,
-          script
+          script,
+          source_pack_id,
+          source_scenario_key
         )
         VALUES (
           gen_random_uuid()::text,
@@ -227,16 +266,22 @@ export async function POST(request: Request) {
           ${draft.name},
           ${draft.description},
           ${draft.type}::"SimulationType",
-          ${JSON.stringify(scriptPayload)}::jsonb
+          ${JSON.stringify(scriptPayload)}::jsonb,
+          ${bridgePackId},
+          ${payload.callId}
         )
-        RETURNING id
-      `;
+        ON CONFLICT (org_id, source_pack_id, source_scenario_key)
+        WHERE source_pack_id IS NOT NULL AND org_id IS NOT NULL
+        DO UPDATE SET source_scenario_key = scenarios.source_scenario_key
+        RETURNING id, (xmax <> 0) AS deduplicated
+      `) as Array<{ id?: unknown; deduplicated?: unknown }>;
 
       const insertedId = inserted[0]?.id;
       if (typeof insertedId !== 'string' || insertedId.length === 0) {
         throw new Error('Scenario insert returned no id');
       }
       scenarioId = insertedId;
+      deduplicated = inserted[0]?.deduplicated === true;
       drillUrl = `${BRANDED_ORIGIN}/simulate/${scenarioId}`;
     }
 
@@ -248,10 +293,11 @@ export async function POST(request: Request) {
         piiRedacted: scrubbed.piiRedacted,
         usedFallback,
         saved: Boolean(scenarioId),
+        ...(deduplicated ? { deduplicated: true } : {}),
         scenarioId,
         drillUrl,
       },
-      scenarioId ? 201 : 200
+      scenarioId && !deduplicated ? 201 : 200
     );
   } catch (error) {
     if (error instanceof AuthError) {

@@ -11,6 +11,7 @@ import { getPublicPlanCatalog, type SeatTierId, type SimulationType } from '@/li
  * any user-facing surface.
  */
 export const dynamic = 'force-static';
+export const revalidate = 300;
 
 /** Trainee-facing label for each practice modality. */
 const MODALITY_LABEL: Record<SimulationType, string> = {

@@ -6,6 +6,7 @@ import type { Criteria, JobTitle, Scenario, SimulationType } from '@/types';
 import { useToast, useConfirm } from '@/components/ui/feedback';
 import { SkeletonList } from '@/components/ui';
 import { ScenarioCompilerCard } from '@/components/ScenarioCompilerCard';
+import { IntegrationsResellerPanel } from '@/components/IntegrationsResellerPanel';
 import type { PackStatus, ScenarioUpgradeItem, UpgradePreviewCounts } from '@/lib/scenario-packs';
 import { upgradeActionLabel, summarizeUpgradeCounts } from '@/lib/scenario-packs';
 
@@ -441,6 +442,7 @@ function ScenariosTab() {
         selectedJobId={filterJobId}
         onSaved={refresh}
       />
+      <IntegrationsResellerPanel />
       <div className="flex items-center justify-between mb-6 gap-4">
         <select
           value={filterJobId}

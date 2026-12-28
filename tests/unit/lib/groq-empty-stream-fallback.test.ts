@@ -290,3 +290,145 @@ describe('Cross-provider OpenAI-compatible fallback', () => {
     );
   });
 });
+
+describe('Direct-Groq failover behind Cloudflare AI Gateway', () => {
+  const GATEWAY_BASE = 'https://gateway.ai.cloudflare.com/v1/acct123/prime-self/groq';
+  const DIRECT_URL = 'https://api.groq.com/openai/v1/chat/completions';
+
+  it('fails over to direct Groq on gateway HTTP 404 for non-streaming chatCompletion', async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response('Not Found', { status: 404 }))
+      .mockResolvedValueOnce(completionResponse('Direct recovery 404', 'openai/gpt-oss-20b'));
+
+    const client = new GroqFetchClient('gsk_test_unit_key', { baseURL: GATEWAY_BASE });
+    const res = await client.chatCompletion({
+      model: 'openai/gpt-oss-20b',
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+
+    expect(res.choices[0].message.content).toBe('Direct recovery 404');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0][0]).toBe(`${GATEWAY_BASE}/chat/completions`);
+    expect(fetchMock.mock.calls[1][0]).toBe(DIRECT_URL);
+    expect(modelOfCall(fetchMock, 0)).toBe('openai/gpt-oss-20b');
+    expect(modelOfCall(fetchMock, 1)).toBe('openai/gpt-oss-20b');
+    expect(logMock).toHaveBeenCalledWith(
+      'warn',
+      'ai.gateway_failover',
+      expect.objectContaining({
+        model: 'openai/gpt-oss-20b',
+        mode: 'completion',
+        status: 404,
+      }),
+    );
+  });
+
+  it('fails over to direct Groq on gateway HTTP 502 for non-streaming chatCompletion', async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response('Bad Gateway', { status: 502 }))
+      .mockResolvedValueOnce(completionResponse('Direct recovery 502', 'openai/gpt-oss-20b'));
+
+    const client = new GroqFetchClient('gsk_test_unit_key', { baseURL: GATEWAY_BASE });
+    const res = await client.chatCompletion({
+      model: 'openai/gpt-oss-20b',
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+
+    expect(res.choices[0].message.content).toBe('Direct recovery 502');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0][0]).toBe(`${GATEWAY_BASE}/chat/completions`);
+    expect(fetchMock.mock.calls[1][0]).toBe(DIRECT_URL);
+    expect(logMock).toHaveBeenCalledWith(
+      'warn',
+      'ai.gateway_failover',
+      expect.objectContaining({
+        model: 'openai/gpt-oss-20b',
+        mode: 'completion',
+        status: 502,
+      }),
+    );
+  });
+
+  it('fails over to direct Groq on gateway network error for non-streaming chatCompletion', async () => {
+    fetchMock
+      .mockRejectedValueOnce(new TypeError('fetch failed'))
+      .mockResolvedValueOnce(completionResponse('Direct recovery net', 'openai/gpt-oss-20b'));
+
+    const client = new GroqFetchClient('gsk_test_unit_key', { baseURL: GATEWAY_BASE });
+    const res = await client.chatCompletion({
+      model: 'openai/gpt-oss-20b',
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+
+    expect(res.choices[0].message.content).toBe('Direct recovery net');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1][0]).toBe(DIRECT_URL);
+    expect(logMock).toHaveBeenCalledWith(
+      'warn',
+      'ai.gateway_failover',
+      expect.objectContaining({
+        model: 'openai/gpt-oss-20b',
+        mode: 'completion',
+        reason: 'network_error',
+      }),
+    );
+  });
+
+  it('fails over to direct Groq on gateway HTTP 404 and 502 for chatCompletionStream', async () => {
+    for (const status of [404, 502]) {
+      fetchMock.mockReset();
+      logMock.mockReset();
+
+      fetchMock
+        .mockResolvedValueOnce(new Response(`Gateway ${status}`, { status }))
+        .mockResolvedValueOnce(
+          sseResponse([
+            { choices: [{ delta: { content: `Stream ${status}` } }] },
+          ]),
+        );
+
+      const client = new GroqFetchClient('gsk_test_unit_key', { baseURL: GATEWAY_BASE });
+      const chunks: string[] = [];
+      for await (const chunk of client.chatCompletionStream({
+        model: 'openai/gpt-oss-20b',
+        messages: [{ role: 'user', content: 'hi' }],
+      })) {
+        chunks.push(chunk);
+      }
+
+      expect(chunks.join('')).toBe(`Stream ${status}`);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock.mock.calls[0][0]).toBe(`${GATEWAY_BASE}/chat/completions`);
+      expect(fetchMock.mock.calls[1][0]).toBe(DIRECT_URL);
+      expect(logMock).toHaveBeenCalledWith(
+        'warn',
+        'ai.gateway_failover',
+        expect.objectContaining({
+          model: 'openai/gpt-oss-20b',
+          mode: 'stream',
+          status,
+        }),
+      );
+    }
+  });
+
+  it('does NOT fail over a custom non-Cloudflare proxy URL to direct Groq', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('Proxy 502', { status: 502 }));
+
+    const client = new GroqFetchClient('gsk_test_unit_key', {
+      baseURL: 'https://custom-proxy.internal.example/v1',
+    });
+
+    await expect(
+      client.chatCompletion({
+        model: 'openai/gpt-oss-20b',
+        messages: [{ role: 'user', content: 'hi' }],
+      }),
+    ).rejects.toThrow(/502/);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      'https://custom-proxy.internal.example/v1/chat/completions',
+    );
+  });
+});

@@ -17,7 +17,9 @@ describe('GET /api/plans', () => {
   it('returns 200 with a public, cacheable seat-plan catalog', async () => {
     const res = await GET(req());
     expect(res.status).toBe(200);
-    expect(res.headers.get('Cache-Control')).toContain('max-age=300');
+    expect(res.headers.get('Cache-Control')).toBe(
+      'public, s-maxage=300, stale-while-revalidate=3600'
+    );
 
     const body = await res.json();
     expect(body.billing.model).toBe('seat-based-subscription');

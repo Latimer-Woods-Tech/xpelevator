@@ -7,12 +7,14 @@ const {
   mockGetOrgGovernanceTarget,
   mockRecordAudit,
   mockEnforceRateLimit,
+  mockDispatchOrgWebhookEvent,
 } = vi.hoisted(() => ({
   mockSql: vi.fn(),
   mockRequireAuth: vi.fn(),
   mockGetOrgGovernanceTarget: vi.fn(),
   mockRecordAudit: vi.fn(async () => undefined),
   mockEnforceRateLimit: vi.fn(async () => null),
+  mockDispatchOrgWebhookEvent: vi.fn(async () => ({ attempted: 0, delivered: 0, failed: 0 })),
 }));
 
 vi.mock('@/lib/db', () => ({
@@ -50,6 +52,10 @@ vi.mock('@/lib/groq-fetch', () => ({
   getGroqClient: vi.fn(() => {
     throw new Error('GROQ_API_KEY is not available');
   }),
+}));
+
+vi.mock('@/lib/webhook-dispatch', () => ({
+  dispatchOrgWebhookEvent: mockDispatchOrgWebhookEvent,
 }));
 
 import { AuthError } from '@/lib/auth-api';
@@ -438,6 +444,15 @@ describe('Auditions API routes', () => {
       expect(d3.turn).toBe(3);
       expect(d3.submissionId).toBe('sub-new-123');
       expect(d3.scorecard.overallScore).toBeGreaterThan(0);
+      expect(mockDispatchOrgWebhookEvent).toHaveBeenCalledWith(
+        'org-acme',
+        'audition.completed',
+        expect.objectContaining({
+          submissionId: 'sub-new-123',
+          campaignId: 'camp-1',
+          candidateEmail: 'alex@example.com',
+        }),
+      );
 
       // Duplicate email rejected with 409
       mockSql.mockResolvedValueOnce([campaignRow]).mockResolvedValueOnce([{ id: 'sub-new-123' }]);

@@ -9,6 +9,7 @@ import {
   type CertificateRow,
 } from '@/lib/certificates';
 import { errorFields, log, requestIdFrom } from '@/lib/log';
+import { dispatchOrgWebhookEvent } from '@/lib/webhook-dispatch';
 
 const DEFAULT_TRACK_NAME = 'Readiness Certification';
 const MAX_TRACK_NAME_LEN = 120;
@@ -192,6 +193,17 @@ export async function POST(request: Request) {
         passedDistinctScenarios: progress.passedDistinctScenarios,
       },
     });
+
+    if (session.user.orgId) {
+      void dispatchOrgWebhookEvent(session.user.orgId, 'certificate.earned', {
+        certCode: certificate.certCode,
+        holderName: certificate.holderName,
+        trackName: certificate.trackName,
+        avgScore: certificate.avgScore,
+        issuedAt: certificate.issuedAt,
+        verifyUrl: `/verify/${certCode}`,
+      }).catch(() => {});
+    }
 
     return NextResponse.json(
       {
