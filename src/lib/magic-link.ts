@@ -34,6 +34,8 @@ function fromBase64Url(input: string): Uint8Array | null {
   }
 }
 
+const TOKEN_PURPOSE = 'magic-link';
+
 async function signPayload(payloadB64: string, secret: string): Promise<Uint8Array> {
   const key = await crypto.subtle.importKey(
     'raw',
@@ -42,7 +44,11 @@ async function signPayload(payloadB64: string, secret: string): Promise<Uint8Arr
     false,
     ['sign']
   );
-  const sig = await crypto.subtle.sign('HMAC', key, encoder.encode(payloadB64));
+  const sig = await crypto.subtle.sign(
+    'HMAC',
+    key,
+    encoder.encode(`${TOKEN_PURPOSE}:${payloadB64}`)
+  );
   return new Uint8Array(sig);
 }
 
@@ -56,6 +62,7 @@ function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 interface MagicLinkPayload {
+  typ: 'magic-link';
   email: string;
   exp: number;
 }
@@ -77,6 +84,7 @@ export async function createMagicLinkToken(
   }
 
   const payload: MagicLinkPayload = {
+    typ: TOKEN_PURPOSE,
     email: normalized,
     exp: nowMs + MAGIC_LINK_TTL_MS,
   };
@@ -112,6 +120,7 @@ export async function verifyMagicLinkToken(
 
     const parsed = JSON.parse(decoder.decode(payloadBytes)) as Partial<MagicLinkPayload>;
     if (
+      parsed.typ !== TOKEN_PURPOSE ||
       typeof parsed.email !== 'string' ||
       !parsed.email.includes('@') ||
       typeof parsed.exp !== 'number' ||

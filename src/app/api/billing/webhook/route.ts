@@ -2,13 +2,15 @@
  * POST /api/billing/webhook — Stripe webhook receiver.
  *
  * Verifies the `Stripe-Signature` header via Web Crypto HMAC-SHA256,
- * deduplicates events through `webhook_events` (keyed as `stripe:<event.id>`),
- * and upgrades `organizations.plan` on `checkout.session.completed`.
+ * checks idempotency against `webhook_events` (recording `stripe:<event.id>`
+ * ONLY AFTER the plan update succeeds so transient DB failures remain safely
+ * retryable by Stripe), verifies `payment_status`, upgrades `organizations.plan`
+ * monotonically on `checkout.session.completed`, and downgrades to `FREE` on
+ * `customer.subscription.deleted`.
  */
 import { NextResponse } from 'next/server';
 import { sql } from '@/lib/db';
 import { getRuntimeEnv } from '@/lib/runtime-env';
-import { withIdempotency } from '@/lib/idempotency';
 import { getSeatTier } from '@/lib/plans';
 import { planForTierId, verifyStripeWebhookSignature } from '@/lib/stripe';
 import { recordAudit } from '@/lib/audit';
@@ -23,6 +25,7 @@ interface StripeWebhookEvent {
   data?: {
     object?: {
       client_reference_id?: string | null;
+      payment_status?: string | null;
       metadata?: Record<string, string | undefined>;
     };
   };
@@ -57,12 +60,27 @@ export async function POST(request: Request) {
     }
 
     const eventKey = `stripe:${event.id}`;
-    await withIdempotency(eventKey, async () => {
-      if (event.type !== 'checkout.session.completed') {
-        return;
+
+    // Skip already-completed events (read-only check; claim is written ONLY after
+    // the mutation succeeds so a transient DB error never swallows a paid upgrade).
+    const existing = await sql`
+      SELECT event_id FROM webhook_events WHERE event_id = ${eventKey} LIMIT 1
+    `;
+    if (existing.length > 0) {
+      return NextResponse.json({ received: true, duplicate: true }, { status: 200 });
+    }
+
+    if (event.type === 'checkout.session.completed') {
+      const obj = event.data?.object;
+      const paymentStatus = obj?.payment_status ?? null;
+      if (paymentStatus !== 'paid' && paymentStatus !== 'no_payment_required') {
+        log('warn', 'billing.webhook_unpaid_checkout', {
+          eventId: event.id,
+          paymentStatus,
+        });
+        return NextResponse.json({ received: true, ignored: 'unpaid' }, { status: 200 });
       }
 
-      const obj = event.data?.object;
       const orgId = obj?.metadata?.orgId ?? obj?.client_reference_id ?? null;
       const tierId = obj?.metadata?.tierId ?? null;
 
@@ -72,13 +90,20 @@ export async function POST(request: Request) {
           orgId,
           tierId,
         });
-        return;
+        return NextResponse.json({ received: true, ignored: 'missing_metadata' }, { status: 200 });
       }
 
       const nextPlan = planForTierId(tierId);
+
+      // Monotonic upgrade: buying a lower tier (e.g. `chat` -> FREE) never
+      // silently downgrades an org that already holds PRO or ENTERPRISE.
       await sql`
         UPDATE organizations
-        SET plan = ${nextPlan}
+        SET plan = CASE
+          WHEN plan = 'ENTERPRISE' THEN 'ENTERPRISE'
+          WHEN plan = 'PRO' AND ${nextPlan} = 'FREE' THEN 'PRO'
+          ELSE ${nextPlan}
+        END
         WHERE id = ${orgId}
       `;
 
@@ -92,10 +117,38 @@ export async function POST(request: Request) {
           eventId: event.id,
           tierId,
           plan: nextPlan,
+          paymentStatus,
           seats: obj?.metadata?.seats ?? null,
         },
       });
-    });
+    } else if (event.type === 'customer.subscription.deleted') {
+      const obj = event.data?.object;
+      const orgId = obj?.metadata?.orgId ?? null;
+      if (orgId) {
+        await sql`
+          UPDATE organizations
+          SET plan = 'FREE'
+          WHERE id = ${orgId}
+        `;
+        await recordAudit({
+          action: 'billing.subscription_canceled',
+          orgId,
+          targetType: 'organization',
+          targetId: orgId,
+          metadata: {
+            provider: 'stripe',
+            eventId: event.id,
+          },
+        });
+      }
+    }
+
+    // Record idempotency marker ONLY after side effects succeed.
+    await sql`
+      INSERT INTO webhook_events (event_id, seen_at)
+      VALUES (${eventKey}, NOW())
+      ON CONFLICT (event_id) DO NOTHING
+    `;
 
     return NextResponse.json({ received: true }, { status: 200 });
   } catch (error) {

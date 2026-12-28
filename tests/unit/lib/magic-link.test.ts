@@ -4,6 +4,7 @@ import {
   verifyMagicLinkToken,
   MAGIC_LINK_TTL_MS,
 } from '@/lib/magic-link';
+import { createInviteToken, verifyInviteToken } from '@/lib/invite-token';
 
 const SECRET = 'test-auth-secret-at-least-32-chars-long';
 const NOW = 1_700_000_000_000;
@@ -66,5 +67,17 @@ describe('magic-link token signing & verification', () => {
       NOW + 1000
     );
     expect(verified).toBeNull();
+  });
+
+  it('rejects cross-purpose tokens signed with the same secret (domain separation)', async () => {
+    const inviteToken = await createInviteToken(
+      { email: 'admin@example.com', orgId: 'org-1', role: 'ADMIN' },
+      SECRET,
+      NOW
+    );
+    expect(await verifyMagicLinkToken(inviteToken, SECRET, NOW + 1000)).toBeNull();
+
+    const magicToken = await createMagicLinkToken('admin@example.com', SECRET, NOW);
+    expect(await verifyInviteToken(magicToken, SECRET, NOW + 1000)).toBeNull();
   });
 });

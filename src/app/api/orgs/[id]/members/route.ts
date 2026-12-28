@@ -87,23 +87,29 @@ export async function POST(
     }
 
     const email = body.email.trim().toLowerCase();
-    const role = (body.role as 'ADMIN' | 'MEMBER') ?? 'MEMBER';
+    if (body.role !== undefined && body.role !== 'ADMIN' && body.role !== 'MEMBER') {
+      return NextResponse.json({ error: 'role must be ADMIN or MEMBER' }, { status: 400 });
+    }
+    const role: 'ADMIN' | 'MEMBER' = body.role ?? 'MEMBER';
 
-    // Cross-tenant member-hijack guard (R-043): the email-keyed upsert below sets
-    // `org_id = <destination>`, so an EXISTING user is silently RELOCATED out of
-    // whatever org they belong to. Governance was checked on the DESTINATION org
-    // only — so without this, an operator/tenant admin could POST a user's email
-    // and yank that user out of ANOTHER tenant's org (one the caller does not
-    // govern) into their own: stealing the account and evicting the victim's
-    // membership. Refuse to move a user whose CURRENT org the caller cannot
-    // govern. Creating a new user, re-inviting a same-org user, adopting an
-    // org-less user, or moving a user between orgs the caller DOES govern
-    // (platform admin, or an operator among their own clients) all still pass.
+    // Cross-tenant member-hijack guard (R-043): refuse to move a user whose
+    // CURRENT org the caller cannot govern, AND refuse to adopt an org-less
+    // platform ADMIN unless the caller is also a platform admin.
     const existingRows = await sql`
-      SELECT org_id as "orgId" FROM users WHERE email = ${email} LIMIT 1
+      SELECT org_id as "orgId", role FROM users WHERE email = ${email} LIMIT 1
     `;
     if (existingRows.length > 0) {
       const currentOrgId = (existingRows[0].orgId as string | null) ?? null;
+      const existingRole = (existingRows[0].role as string | null) ?? null;
+      if (currentOrgId === null && existingRole === 'ADMIN' && session.user.orgId !== null) {
+        return NextResponse.json(
+          {
+            error: 'Cannot modify a platform administrator account',
+            code: 'PLATFORM_ADMIN_PROTECTED',
+          },
+          { status: 403 }
+        );
+      }
       if (currentOrgId !== null && currentOrgId !== orgId) {
         const sourceOrg = await getOrgGovernanceTarget(currentOrgId);
         if (sourceOrg && !canAccessOrg(sourceOrg, session.user)) {
@@ -227,7 +233,6 @@ export async function POST(
       {
         ...user,
         inviteSent,
-        ...(inviteUrl ? { inviteUrl } : {}),
       },
       { status: 201 }
     );

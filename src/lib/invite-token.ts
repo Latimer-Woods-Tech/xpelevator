@@ -42,6 +42,12 @@ function fromBase64Url(input: string): Uint8Array | null {
   }
 }
 
+const TOKEN_PURPOSE = 'org-invite';
+
+interface InviteTokenPayload extends VerifiedInviteToken {
+  typ: 'org-invite';
+}
+
 async function signPayload(payloadB64: string, secret: string): Promise<Uint8Array> {
   const key = await crypto.subtle.importKey(
     'raw',
@@ -50,7 +56,11 @@ async function signPayload(payloadB64: string, secret: string): Promise<Uint8Arr
     false,
     ['sign']
   );
-  const sig = await crypto.subtle.sign('HMAC', key, encoder.encode(payloadB64));
+  const sig = await crypto.subtle.sign(
+    'HMAC',
+    key,
+    encoder.encode(`${TOKEN_PURPOSE}:${payloadB64}`)
+  );
   return new Uint8Array(sig);
 }
 
@@ -86,7 +96,8 @@ export async function createInviteToken(
     throw new Error('Secret is required to sign an invite token');
   }
 
-  const payload: VerifiedInviteToken = {
+  const payload: InviteTokenPayload = {
+    typ: TOKEN_PURPOSE,
     email,
     orgId,
     role: input.role,
@@ -122,8 +133,9 @@ export async function verifyInviteToken(
     const payloadBytes = fromBase64Url(payloadB64);
     if (!payloadBytes) return null;
 
-    const parsed = JSON.parse(decoder.decode(payloadBytes)) as Partial<VerifiedInviteToken>;
+    const parsed = JSON.parse(decoder.decode(payloadBytes)) as Partial<InviteTokenPayload>;
     if (
+      parsed.typ !== TOKEN_PURPOSE ||
       typeof parsed.email !== 'string' ||
       !parsed.email.includes('@') ||
       typeof parsed.orgId !== 'string' ||
