@@ -318,3 +318,95 @@ describe('useChatSession — guards and endConversation', () => {
     expect(String((postCall![1] as { body?: string }).body)).toContain('[END]');
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+describe('useChatSession — interruptStream (barge-in) & unmount cleanup', () => {
+  it('aborts in-flight fetch, clears speechChunks, unlocks sending, swallows AbortError, and allows immediate follow-up send', async () => {
+    let firstSignal: AbortSignal | undefined;
+    let postCount = 0;
+
+    const fetchFn = vi.fn(
+      async (_url: string, init?: { method?: string; signal?: AbortSignal }) => {
+        if (init?.method !== 'POST') return jsonResponse(makeSession());
+        postCount += 1;
+
+        if (postCount === 1) {
+          firstSignal = init.signal;
+          // Hang until aborted, then reject with AbortError like a real fetch.
+          return await new Promise<FetchResponse>((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => {
+              const abortErr = new Error('The operation was aborted.');
+              abortErr.name = 'AbortError';
+              reject(abortErr);
+            });
+          });
+        }
+
+        // Second POST (the barge-in utterance) completes normally.
+        return sseResponse([
+          frame({ type: 'chunk', content: 'Got it, jumping in. ' }),
+          frame({ type: 'done', content: 'Got it, jumping in.' }),
+        ]);
+      }
+    );
+    global.fetch = fetchFn as unknown as typeof fetch;
+
+    const { result } = renderHook(() => useChatSession(SESSION_ID));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    // Start first request (stays in flight)
+    let firstPromise!: Promise<void>;
+    act(() => {
+      firstPromise = result.current.sendMessage('First turn');
+    });
+    expect(result.current.sending).toBe(true);
+    expect(firstSignal?.aborted).toBe(false);
+
+    // Interrupt immediately — unlocks sending synchronously, aborts signal, clears chunks
+    act(() => {
+      result.current.interruptStream();
+    });
+    expect(firstSignal?.aborted).toBe(true);
+    expect(result.current.sending).toBe(false);
+    expect(result.current.speechChunks).toEqual([]);
+    expect(result.current.error).toBeNull();
+
+    await act(async () => {
+      await firstPromise;
+    });
+    expect(result.current.error).toBeNull();
+
+    // Immediately send a barge-in utterance — must NOT be blocked by `sending`
+    await act(async () => {
+      await result.current.sendMessage('Hold on, let me clarify');
+    });
+    expect(postCount).toBe(2);
+    expect(result.current.lastAiMessage).toBe('Got it, jumping in.');
+    expect(result.current.error).toBeNull();
+  });
+
+  it('aborts an in-flight POST stream when unmounted', async () => {
+    let capturedSignal: AbortSignal | undefined;
+    const fetchFn = vi.fn(
+      async (_url: string, init?: { method?: string; signal?: AbortSignal }) => {
+        if (init?.method !== 'POST') return jsonResponse(makeSession());
+        capturedSignal = init.signal;
+        return await new Promise<FetchResponse>(() => {
+          // intentionally unresolved until unmount aborts it
+        });
+      }
+    );
+    global.fetch = fetchFn as unknown as typeof fetch;
+
+    const { result, unmount } = renderHook(() => useChatSession(SESSION_ID));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => {
+      void result.current.sendMessage('Hello');
+    });
+    expect(capturedSignal?.aborted).toBe(false);
+
+    unmount();
+    expect(capturedSignal?.aborted).toBe(true);
+  });
+});

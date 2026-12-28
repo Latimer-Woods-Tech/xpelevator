@@ -15,6 +15,11 @@ import { UserIcon } from './ui/icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import MessageBubble from './MessageBubble';
 import type { ChatSessionState } from '@/hooks/useChatSession';
+import {
+  computeRmsEnergy,
+  shouldTriggerBargeIn,
+  DEFAULT_BARGE_IN_THRESHOLD,
+} from '@/lib/voice-barge-in';
 
 // ─── Web Speech API — self-contained type declarations ────────────────────────
 // Defined here to avoid a dependency on @types/dom-speech-api; the Web Speech
@@ -73,7 +78,8 @@ type VoicePhase =
   | 'ended'         // session over
   | 'unsupported';  // Web Speech API not available in this browser
 
-// Props are a direct slice of ChatSessionState (page lifts the hook)
+// Props are a direct slice of ChatSessionState (page lifts the hook).
+// `interruptStream` is optional so existing callers/tests do not break.
 export type VoiceChatInterfaceProps = Pick<
   ChatSessionState,
   | 'session'
@@ -84,7 +90,9 @@ export type VoiceChatInterfaceProps = Pick<
   | 'speechChunks'
   | 'sendMessage'
   | 'endConversation'
->;
+> & {
+  interruptStream?: ChatSessionState['interruptStream'];
+};
 
 // ─── Waveform bars (purely decorative) ───────────────────────────────────────
 
@@ -123,16 +131,20 @@ export default function VoiceChatInterface({
   error,
   speechChunks,
   sendMessage,
+  interruptStream,
   endConversation,
 }: VoiceChatInterfaceProps) {
   const [phase, setPhase] = useState<VoicePhase>('starting');
   const [interimText, setInterimText] = useState('');
   const [handsFreeEnabled, setHandsFreeEnabled] = useState(false);
+  const [bargedIn, setBargedIn] = useState(false);
 
   const recognitionRef = useRef<ISpeechRecognition | null>(null);
   const finalTranscriptRef = useRef('');
   const phaseRef = useRef<VoicePhase>('starting');
   const handsFreeRef = useRef(false);
+  const speechChunksRef = useRef<string[]>(speechChunks);
+  const micButtonRef = useRef<HTMLButtonElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   // ── BL-072: text fallback for unsupported browsers ─────────────────────────
@@ -151,6 +163,11 @@ export default function VoiceChatInterface({
   useEffect(() => {
     handsFreeRef.current = handsFreeEnabled;
   }, [handsFreeEnabled]);
+
+  // Keep speechChunks ref in sync so barge-in can advance the cursor immediately
+  useEffect(() => {
+    speechChunksRef.current = speechChunks;
+  }, [speechChunks]);
 
   // ── Feature detection (client-only) ────────────────────────────────────────
   useEffect(() => {
@@ -238,7 +255,7 @@ export default function VoiceChatInterface({
   // complete clause.)
   const spokenChunkCountRef = useRef(0);
   useEffect(() => {
-    if (phase === 'unsupported') return;
+    if (phase === 'unsupported' || phase === 'listening') return;
     // A new send resets the chunk list to []; re-sync our cursor.
     if (speechChunks.length < spokenChunkCountRef.current) spokenChunkCountRef.current = 0;
     if (speechChunks.length === spokenChunkCountRef.current) return;
@@ -252,7 +269,7 @@ export default function VoiceChatInterface({
 
   // ── Track sending state ─────────────────────────────────────────────────────
   useEffect(() => {
-    if (sending && phase !== 'ai-speaking') setPhase('processing');
+    if (sending && phase !== 'ai-speaking' && phase !== 'listening') setPhase('processing');
   }, [sending]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Land in idle if the stream ends after the last sentence finished speaking ─
@@ -270,10 +287,8 @@ export default function VoiceChatInterface({
     };
   }, []);
 
-  // ── Start listening ─────────────────────────────────────────────────────────
-  const startListening = useCallback(() => {
-    if (phaseRef.current !== 'idle') return;
-
+  // ── Core SpeechRecognition launcher ─────────────────────────────────────────
+  const beginRecognition = useCallback(() => {
     const SpeechRecognitionAPI =
       window.SpeechRecognition ?? window.webkitSpeechRecognition;
     if (!SpeechRecognitionAPI) return;
@@ -283,6 +298,7 @@ export default function VoiceChatInterface({
 
     finalTranscriptRef.current = '';
     setInterimText('');
+    phaseRef.current = 'listening';
     setPhase('listening');
 
     const recognition = new SpeechRecognitionAPI();
@@ -308,20 +324,25 @@ export default function VoiceChatInterface({
     };
 
     recognition.onend = () => {
+      setBargedIn(false);
       const transcript = finalTranscriptRef.current.trim();
       if (transcript && phaseRef.current === 'listening') {
+        phaseRef.current = 'processing';
         setPhase('processing');
         setInterimText('');
         finalTranscriptRef.current = '';
         sendMessage(transcript);
       } else if (phaseRef.current === 'listening') {
         // No speech detected — return to idle
+        phaseRef.current = 'idle';
         setPhase('idle');
       }
     };
 
     recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
       if (event.error !== 'aborted') {
+        setBargedIn(false);
+        phaseRef.current = 'idle';
         setPhase('idle');
       }
     };
@@ -329,10 +350,173 @@ export default function VoiceChatInterface({
     recognition.start();
   }, [sendMessage]);
 
+  // ── Start listening from idle ───────────────────────────────────────────────
+  const startListening = useCallback(() => {
+    if (phaseRef.current !== 'idle') return;
+    setBargedIn(false);
+    beginRecognition();
+  }, [beginRecognition]);
+
+  // ── Full-duplex barge-in: cut off TTS + SSE stream and start listening ──────
+  const handleBargeIn = useCallback(() => {
+    if (phaseRef.current !== 'ai-speaking' && phaseRef.current !== 'processing') return;
+    window.speechSynthesis?.cancel();
+    interruptStream?.();
+    // Bump cursor past any already-received chunks so stale audio never replays.
+    spokenChunkCountRef.current = speechChunksRef.current.length;
+    setBargedIn(true);
+    beginRecognition();
+  }, [interruptStream, beginRecognition]);
+
+  // ── Unified mic press handler (idle → listen, speaking/processing → barge-in)
+  const handleMicPress = useCallback(() => {
+    if (phaseRef.current === 'ai-speaking' || phaseRef.current === 'processing') {
+      handleBargeIn();
+    } else if (phaseRef.current === 'idle') {
+      startListening();
+    }
+  }, [handleBargeIn, startListening]);
+
   // ── Stop listening (release mic button) ─────────────────────────────────────
   const stopListening = useCallback(() => {
     recognitionRef.current?.stop();
   }, []);
+
+  // ── Global Spacebar push-to-talk / barge-in shortcut ────────────────────────
+  useEffect(() => {
+    if (phase === 'unsupported' || phase === 'ended') return;
+
+    const isEditableTarget = (target: EventTarget | null): boolean => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (target.isContentEditable) return true;
+      // Let other buttons keep native Spacebar activation; mic button handles its own key events
+      if (tag === 'BUTTON') return true;
+      return false;
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.code !== 'Space' && e.key !== ' ') || e.repeat) return;
+      if (isEditableTarget(e.target)) return;
+      if (
+        phaseRef.current === 'idle' ||
+        phaseRef.current === 'ai-speaking' ||
+        phaseRef.current === 'processing'
+      ) {
+        e.preventDefault();
+        handleMicPress();
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' && e.key !== ' ') return;
+      if (isEditableTarget(e.target)) return;
+      if (phaseRef.current === 'listening') {
+        e.preventDefault();
+        stopListening();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [phase, handleMicPress, stopListening]);
+
+  // ── Hands-free VAD barge-in: monitor mic energy while customer is speaking ──
+  useEffect(() => {
+    if (!handsFreeEnabled || phase !== 'ai-speaking') return;
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices?.getUserMedia
+    ) {
+      return;
+    }
+    const AudioCtx =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+
+    let cancelled = false;
+    let stream: MediaStream | null = null;
+    let audioCtx: AudioContext | null = null;
+    let rafId: number | null = null;
+
+    const cleanup = () => {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (stream) {
+        for (const track of stream.getTracks()) track.stop();
+        stream = null;
+      }
+      if (audioCtx) {
+        audioCtx.close().catch(() => {});
+        audioCtx = null;
+      }
+    };
+
+    navigator.mediaDevices
+      .getUserMedia({ audio: true })
+      .then(mediaStream => {
+        if (cancelled) {
+          for (const track of mediaStream.getTracks()) track.stop();
+          return;
+        }
+        stream = mediaStream;
+        audioCtx = new AudioCtx();
+        const source = audioCtx.createMediaStreamSource(mediaStream);
+        const analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 256;
+        source.connect(analyser);
+
+        const buffer = new Float32Array(analyser.fftSize);
+        let consecutiveFrames = 0;
+
+        const tick = () => {
+          if (cancelled || phaseRef.current !== 'ai-speaking') {
+            cleanup();
+            return;
+          }
+          analyser.getFloatTimeDomainData(buffer);
+          const rms = computeRmsEnergy(buffer);
+          if (rms >= DEFAULT_BARGE_IN_THRESHOLD) {
+            consecutiveFrames += 1;
+          } else {
+            consecutiveFrames = 0;
+          }
+
+          if (
+            shouldTriggerBargeIn({
+              phase: phaseRef.current,
+              rms,
+              consecutiveFrames,
+            })
+          ) {
+            cleanup();
+            handleBargeIn();
+            return;
+          }
+
+          rafId = requestAnimationFrame(tick);
+        };
+
+        rafId = requestAnimationFrame(tick);
+      })
+      .catch(() => {
+        // Mic permission denied or unavailable — gracefully no-op
+      });
+
+    return () => {
+      cancelled = true;
+      cleanup();
+    };
+  }, [handsFreeEnabled, phase, handleBargeIn]);
 
   // ── BL-072: Text submit for unsupported-mode fallback ───────────────────────
   const handleTextSubmit = useCallback(() => {
@@ -352,9 +536,13 @@ export default function VoiceChatInterface({
   // ── Derived UI state ────────────────────────────────────────────────────────
   const statusMessages: Record<VoicePhase, string> = {
     starting: 'Starting conversation…',
-    'ai-speaking': 'Virtual customer is speaking…',
+    'ai-speaking': 'Virtual customer is speaking… hold mic or Space to jump in',
     idle: 'Tap and hold the mic to respond',
-    listening: interimText ? `"${interimText}"` : 'Listening… speak clearly',
+    listening: interimText
+      ? `"${interimText}"`
+      : bargedIn
+      ? 'You jumped in — listening…'
+      : 'Listening… speak clearly',
     processing: 'Sending your response…',
     ended: 'Session ended',
     unsupported: 'Voice not available in this browser — reply by text below',
@@ -362,7 +550,8 @@ export default function VoiceChatInterface({
 
   const isMicActive = phase === 'listening';
   const isAiTalking = phase === 'ai-speaking' || (sending && !!streamingText);
-  const canSpeak = !sending;
+  const canInterrupt = phase === 'ai-speaking' || phase === 'processing';
+  const canSpeak = phase === 'idle' || canInterrupt;
   const waveColor = isMicActive ? 'bg-red-400' : 'bg-purple-400';
 
   return (
@@ -516,17 +705,18 @@ export default function VoiceChatInterface({
 
               {/* Microphone button */}
               <button
-                onMouseDown={startListening}
+                ref={micButtonRef}
+                onMouseDown={handleMicPress}
                 onMouseUp={stopListening}
-                onTouchStart={e => { e.preventDefault(); startListening(); }}
+                onTouchStart={e => { e.preventDefault(); handleMicPress(); }}
                 onTouchEnd={e => { e.preventDefault(); stopListening(); }}
-                // Keyboard hold-to-talk (a11y): hold Space/Enter to speak,
-                // release to send. `!e.repeat` stops key auto-repeat from
-                // re-triggering start while the key is held.
+                // Keyboard hold-to-talk / barge-in (a11y): hold Space/Enter to
+                // speak or jump in, release to send. `!e.repeat` stops key
+                // auto-repeat from re-triggering while held.
                 onKeyDown={e => {
                   if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
                     e.preventDefault();
-                    startListening();
+                    handleMicPress();
                   }
                 }}
                 onKeyUp={e => {
@@ -535,9 +725,13 @@ export default function VoiceChatInterface({
                     stopListening();
                   }
                 }}
-                disabled={phase !== 'idle' || sending}
+                disabled={!canSpeak && !isMicActive}
                 aria-label={
-                  isMicActive ? 'Recording — release to send' : 'Hold to speak (or hold Space)'
+                  isMicActive
+                    ? 'Recording — release to send'
+                    : canInterrupt
+                    ? 'Hold to speak — jump in now (or hold Space)'
+                    : 'Hold to speak (or hold Space)'
                 }
                 className={`
                   relative w-24 h-24 rounded-full flex items-center justify-center text-4xl
@@ -591,7 +785,7 @@ export default function VoiceChatInterface({
           <p className="text-xs text-slate-400 text-center mt-6">
             {phase === 'unsupported'
               ? 'Speech recognition is unavailable in this browser. You can still practice using text input above.'
-              : 'Hold the mic, speak your response, then release. The virtual customer will reply aloud.'}
+              : 'Hold the mic (or Space), speak your response, then release. You can jump in while the customer is talking.'}
           </p>
         </div>
       </div>
