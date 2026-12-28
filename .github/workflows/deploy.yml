@@ -567,20 +567,17 @@ jobs:
             echo "ℹ️  XPELEVATOR_STRIPE_WEBHOOK_SECRET absent in SM — Stripe webhook verifier stays fail-closed (non-fatal)"
           fi
           google_id_pass=ABSENT
-          if [ -n "$google_id" ]; then
-            google_id_pass=PASS
-            echo "AUTH_GOOGLE_ID=$google_id" >> "$GITHUB_ENV"
-            echo "✅ SM XPELEVATOR_GOOGLE_CLIENT_ID present (${#google_id} chars) → (AUTH_GOOGLE_ID ← GCP SM)"
-          else
-            echo "ℹ️  XPELEVATOR_GOOGLE_CLIENT_ID absent in SM — Google OAuth unset (non-fatal)"
-          fi
           google_sec_pass=ABSENT
-          if [ -n "$google_sec" ]; then
+          if [ -n "$google_id" ] && [ -n "$google_sec" ]; then
+            google_id_pass=PASS
             google_sec_pass=PASS
+            echo "AUTH_GOOGLE_ID=$google_id" >> "$GITHUB_ENV"
             echo "AUTH_GOOGLE_SECRET=$google_sec" >> "$GITHUB_ENV"
-            echo "✅ SM XPELEVATOR_GOOGLE_CLIENT_SECRET present (${#google_sec} chars) → (AUTH_GOOGLE_SECRET ← GCP SM)"
+            echo "✅ SM XPELEVATOR_GOOGLE_CLIENT_ID/SECRET pair present (${#google_id}/${#google_sec} chars) → (AUTH_GOOGLE_ID/SECRET ← GCP SM)"
+          elif [ -n "$google_id" ] || [ -n "$google_sec" ]; then
+            echo "⚠️  Partial Google OAuth credentials in SM (ID=${#google_id} chars, SECRET=${#google_sec} chars) — skipping BOTH to avoid mismatched pair lockout"
           else
-            echo "ℹ️  XPELEVATOR_GOOGLE_CLIENT_SECRET absent in SM — Google OAuth secret unset (non-fatal)"
+            echo "ℹ️  XPELEVATOR_GOOGLE_CLIENT_ID/SECRET absent in SM — Google OAuth unset (non-fatal)"
           fi
           telnyx_wh_pass=ABSENT
           if [ -n "$telnyx_wh" ]; then
@@ -729,17 +726,12 @@ jobs:
           else
             echo "ℹ️  STRIPE_WEBHOOK_SECRET unset — skipping"
           fi
-          if [ -n "${AUTH_GOOGLE_ID:-}" ]; then
+          if [ -n "${AUTH_GOOGLE_ID:-}" ] && [ -n "${AUTH_GOOGLE_SECRET:-}" ]; then
             printf '%s' "$AUTH_GOOGLE_ID" | npx wrangler pages secret put AUTH_GOOGLE_ID --project-name="$CF_PROJECT"
-            echo "✅ AUTH_GOOGLE_ID set on Pages production"
-          else
-            echo "ℹ️  AUTH_GOOGLE_ID unset — skipping"
-          fi
-          if [ -n "${AUTH_GOOGLE_SECRET:-}" ]; then
             printf '%s' "$AUTH_GOOGLE_SECRET" | npx wrangler pages secret put AUTH_GOOGLE_SECRET --project-name="$CF_PROJECT"
-            echo "✅ AUTH_GOOGLE_SECRET set on Pages production"
+            echo "✅ AUTH_GOOGLE_ID and AUTH_GOOGLE_SECRET pair set on Pages production"
           else
-            echo "ℹ️  AUTH_GOOGLE_SECRET unset — skipping"
+            echo "ℹ️  AUTH_GOOGLE_ID/AUTH_GOOGLE_SECRET pair incomplete or unset — skipping both"
           fi
           if [ -n "${TELNYX_WEBHOOK_URL:-}" ]; then
             printf '%s' "$TELNYX_WEBHOOK_URL" | npx wrangler pages secret put TELNYX_WEBHOOK_URL --project-name="$CF_PROJECT"
