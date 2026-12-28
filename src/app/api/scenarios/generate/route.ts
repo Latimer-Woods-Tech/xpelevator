@@ -64,11 +64,17 @@ export async function POST(request: Request) {
       );
     }
 
+    // Scrub PII from BOTH `sourceText` AND optional `vertical` BEFORE any
+    // external model call so raw customer details never leave the boundary.
+    const piiResult = redactPii(sourceText);
+    const rawVertical =
+      typeof body.vertical === 'string' && body.vertical.trim()
+        ? body.vertical.trim().slice(0, 80)
+        : undefined;
+    const verticalPii = rawVertical ? redactPii(rawVertical) : null;
+
     const opts: CompileScenarioOptions = {
-      vertical:
-        typeof body.vertical === 'string' && body.vertical.trim()
-          ? body.vertical.trim().slice(0, 80)
-          : undefined,
+      vertical: verticalPii ? verticalPii.redactedText : undefined,
       modality:
         typeof body.modality === 'string' &&
         VALID_MODALITIES.has(body.modality as ScenarioModality)
@@ -81,8 +87,15 @@ export async function POST(request: Request) {
           : undefined,
     };
 
-    // Scrub PII BEFORE any external model call so raw customer details never leave.
-    const piiResult = redactPii(sourceText);
+    const totalRedacted = piiResult.totalRedacted + (verticalPii?.totalRedacted ?? 0);
+    const mergedCounts = {
+      email: piiResult.counts.email + (verticalPii?.counts.email ?? 0),
+      ssn: piiResult.counts.ssn + (verticalPii?.counts.ssn ?? 0),
+      card: piiResult.counts.card + (verticalPii?.counts.card ?? 0),
+      phone: piiResult.counts.phone + (verticalPii?.counts.phone ?? 0),
+      address: piiResult.counts.address + (verticalPii?.counts.address ?? 0),
+    };
+
     const fallbackDraft = compileScenarioDeterministic(
       piiResult.redactedText,
       opts
@@ -120,8 +133,8 @@ export async function POST(request: Request) {
       {
         draft,
         piiRedacted: {
-          total: piiResult.totalRedacted,
-          counts: piiResult.counts,
+          total: totalRedacted,
+          counts: mergedCounts,
         },
         usedFallback,
       },
