@@ -118,11 +118,10 @@ describe('POST /api/billing/webhook (Law 7 atomic CTE + fail-closed)', () => {
     const cteQuery = (sqlMock.mock.calls[0][0] as TemplateStringsArray).join(' ');
     expect(cteQuery).toContain('WITH claimed AS');
     expect(cteQuery).toContain('INSERT INTO webhook_events');
+    expect(cteQuery).toContain('INSERT INTO audit_log');
+    expect(cteQuery).toContain("'billing.plan_updated'");
     expect(cteQuery).toContain('::"OrgPlan"');
     expect(cteQuery).toContain("WHEN plan = 'ENTERPRISE'::\"OrgPlan\" THEN 'ENTERPRISE'::\"OrgPlan\"");
-    expect(recordAuditMock).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'billing.plan_updated', orgId: 'org-1' })
-    );
   });
 
   it('returns 500 on transient DB error with no separate stuck claim', async () => {
@@ -196,10 +195,9 @@ describe('POST /api/billing/webhook (Law 7 atomic CTE + fail-closed)', () => {
     expect(sqlMock).toHaveBeenCalledTimes(1);
     const cteQuery = (sqlMock.mock.calls[0][0] as TemplateStringsArray).join(' ');
     expect(cteQuery).toContain('WITH claimed AS');
+    expect(cteQuery).toContain('INSERT INTO audit_log');
+    expect(cteQuery).toContain("'billing.subscription_canceled'");
     expect(cteQuery).toContain('AND plan =');
     expect(cteQuery).toContain('::"OrgPlan"');
-    expect(recordAuditMock).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'billing.subscription_canceled', orgId: 'org-9' })
-    );
   });
 });

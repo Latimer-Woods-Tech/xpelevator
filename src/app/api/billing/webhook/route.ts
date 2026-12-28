@@ -15,7 +15,6 @@ import { sql } from '@/lib/db';
 import { getRuntimeEnv } from '@/lib/runtime-env';
 import { getSeatTier } from '@/lib/plans';
 import { planForTierId, verifyStripeWebhookSignature } from '@/lib/stripe';
-import { recordAudit } from '@/lib/audit';
 import { errorFields, log, requestIdFrom } from '@/lib/log';
 
 export const dynamic = 'force-dynamic';
@@ -127,45 +126,61 @@ export async function POST(request: Request) {
       }
 
       const nextPlan = planForTierId(tierId);
+      const metadataJson = JSON.stringify({
+        provider: 'stripe',
+        eventId: event.id,
+        tierId,
+        plan: nextPlan,
+        paymentStatus,
+        seats: obj?.metadata?.seats ?? null,
+      });
 
-      // Single atomic CTE: claims `webhook_events` and updates `organizations.plan`
-      // monotonically in one implicit Postgres transaction. On any DB failure both
-      // roll back together; on duplicate delivery `claimed` is empty and UPDATE is a no-op.
+      // Single atomic CTE: claims `webhook_events`, updates `organizations.plan`
+      // monotonically with explicit `"OrgPlan"` casts, and appends `audit_log`
+      // in one implicit Postgres transaction. On any DB failure all three roll
+      // back together so Stripe's retry recovers cleanly with zero lost audit rows.
       const updated = await sql`
         WITH claimed AS (
           INSERT INTO webhook_events (event_id, seen_at)
           VALUES (${eventKey}, NOW())
           ON CONFLICT (event_id) DO NOTHING
           RETURNING event_id
+        ),
+        updated AS (
+          UPDATE organizations
+          SET plan = CASE
+            WHEN plan = 'ENTERPRISE'::"OrgPlan" THEN 'ENTERPRISE'::"OrgPlan"
+            WHEN plan = 'PRO'::"OrgPlan" AND ${nextPlan}::"OrgPlan" = 'FREE'::"OrgPlan" THEN 'PRO'::"OrgPlan"
+            ELSE ${nextPlan}::"OrgPlan"
+          END
+          WHERE id = ${orgId} AND EXISTS (SELECT 1 FROM claimed)
+          RETURNING id
+        ),
+        audited AS (
+          INSERT INTO audit_log (
+            id, action, actor_user_id, actor_email, org_id,
+            target_type, target_id, metadata, created_at
+          )
+          SELECT
+            gen_random_uuid()::text,
+            'billing.plan_updated',
+            NULL,
+            NULL,
+            id,
+            'organization',
+            id,
+            ${metadataJson}::jsonb,
+            NOW()
+          FROM updated
+          RETURNING id
         )
-        UPDATE organizations
-        SET plan = CASE
-          WHEN plan = 'ENTERPRISE'::"OrgPlan" THEN 'ENTERPRISE'::"OrgPlan"
-          WHEN plan = 'PRO'::"OrgPlan" AND ${nextPlan}::"OrgPlan" = 'FREE'::"OrgPlan" THEN 'PRO'::"OrgPlan"
-          ELSE ${nextPlan}::"OrgPlan"
-        END
-        WHERE id = ${orgId} AND EXISTS (SELECT 1 FROM claimed)
-        RETURNING id
+        SELECT id FROM updated
       `;
 
       if (updated.length === 0) {
         return NextResponse.json({ received: true, duplicate: true }, { status: 200 });
       }
 
-      await recordAudit({
-        action: 'billing.plan_updated',
-        orgId,
-        targetType: 'organization',
-        targetId: orgId,
-        metadata: {
-          provider: 'stripe',
-          eventId: event.id,
-          tierId,
-          plan: nextPlan,
-          paymentStatus,
-          seats: obj?.metadata?.seats ?? null,
-        },
-      });
       return NextResponse.json({ received: true }, { status: 200 });
     }
 
@@ -194,38 +209,51 @@ export async function POST(request: Request) {
       }
 
       const canceledPlan = planForTierId(tierId);
+      const cancelMetaJson = JSON.stringify({
+        provider: 'stripe',
+        eventId: event.id,
+        tierId,
+        canceledPlan,
+      });
 
-      // Single atomic CTE: claims event and downgrades ONLY if org still holds
-      // the canceled subscription's plan tier.
-      const updated = await sql`
+      // Single atomic CTE: claims event, downgrades ONLY if org still holds the
+      // canceled subscription's plan tier, and writes `audit_log` atomically.
+      await sql`
         WITH claimed AS (
           INSERT INTO webhook_events (event_id, seen_at)
           VALUES (${eventKey}, NOW())
           ON CONFLICT (event_id) DO NOTHING
           RETURNING event_id
+        ),
+        updated AS (
+          UPDATE organizations
+          SET plan = 'FREE'::"OrgPlan"
+          WHERE id = ${orgId}
+            AND plan = ${canceledPlan}::"OrgPlan"
+            AND EXISTS (SELECT 1 FROM claimed)
+          RETURNING id
+        ),
+        audited AS (
+          INSERT INTO audit_log (
+            id, action, actor_user_id, actor_email, org_id,
+            target_type, target_id, metadata, created_at
+          )
+          SELECT
+            gen_random_uuid()::text,
+            'billing.subscription_canceled',
+            NULL,
+            NULL,
+            id,
+            'organization',
+            id,
+            ${cancelMetaJson}::jsonb,
+            NOW()
+          FROM updated
+          RETURNING id
         )
-        UPDATE organizations
-        SET plan = 'FREE'::"OrgPlan"
-        WHERE id = ${orgId}
-          AND plan = ${canceledPlan}::"OrgPlan"
-          AND EXISTS (SELECT 1 FROM claimed)
-        RETURNING id
+        SELECT id FROM updated
       `;
 
-      if (updated.length > 0) {
-        await recordAudit({
-          action: 'billing.subscription_canceled',
-          orgId,
-          targetType: 'organization',
-          targetId: orgId,
-          metadata: {
-            provider: 'stripe',
-            eventId: event.id,
-            tierId,
-            canceledPlan,
-          },
-        });
-      }
       return NextResponse.json({ received: true }, { status: 200 });
     }
 
