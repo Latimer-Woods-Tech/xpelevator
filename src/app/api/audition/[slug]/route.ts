@@ -107,7 +107,11 @@ export async function POST(
     stateToken?: unknown;
   };
   try {
-    body = (await request.json()) as {
+    const parsed = await request.json();
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+    }
+    body = parsed as {
       candidateName?: unknown;
       candidateEmail?: unknown;
       message?: unknown;
@@ -313,13 +317,16 @@ export async function POST(
     );
   }
 
-  return NextResponse.json({
-    reply,
-    turn,
-    maxTurns: SANDBOX_MAX_TURNS,
-    done,
-    ...(nextStateToken ? { stateToken: nextStateToken } : {}),
-    ...(scorecard ? { scorecard } : {}),
-    ...(submissionId ? { submissionId } : {}),
-  });
+  return NextResponse.json(
+    {
+      reply,
+      turn,
+      maxTurns: SANDBOX_MAX_TURNS,
+      done,
+      ...(nextStateToken ? { stateToken: nextStateToken } : {}),
+      ...(scorecard ? { scorecard } : {}),
+      ...(submissionId ? { submissionId } : {}),
+    },
+    { headers: { 'Cache-Control': 'no-store' } }
+  );
 }
