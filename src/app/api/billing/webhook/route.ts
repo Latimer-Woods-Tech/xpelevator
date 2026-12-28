@@ -2,11 +2,12 @@
  * POST /api/billing/webhook — Stripe webhook receiver.
  *
  * Verifies the `Stripe-Signature` header via Web Crypto HMAC-SHA256,
- * checks idempotency against `webhook_events` (recording `stripe:<event.id>`
- * ONLY AFTER the plan update succeeds so transient DB failures remain safely
- * retryable by Stripe), verifies `payment_status`, upgrades `organizations.plan`
- * monotonically on `checkout.session.completed`, and downgrades to `FREE` on
- * `customer.subscription.deleted`.
+ * claims `stripe:<event.id>` atomically in `webhook_events` (releasing the
+ * claim on error so transient DB failures remain retry-safe for Stripe),
+ * verifies `payment_status`, upgrades `organizations.plan` monotonically with
+ * explicit `"OrgPlan"` enum casts, and safely downgrades on
+ * `customer.subscription.deleted` only when the canceled tier matches the
+ * org's current plan and no active replacement subscription exists.
  */
 import { NextResponse } from 'next/server';
 import { sql } from '@/lib/db';
@@ -19,11 +20,15 @@ import { errorFields, log, requestIdFrom } from '@/lib/log';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
+const STRIPE_API_BASE = 'https://api.stripe.com/v1';
+
 interface StripeWebhookEvent {
   id?: string;
   type?: string;
   data?: {
     object?: {
+      id?: string;
+      customer?: string | null;
       client_reference_id?: string | null;
       payment_status?: string | null;
       metadata?: Record<string, string | undefined>;
@@ -31,7 +36,34 @@ interface StripeWebhookEvent {
   };
 }
 
+/**
+ * When STRIPE_SECRET_KEY and a Stripe customer id are available, check whether
+ * the customer still has another active subscription before revoking a paid plan.
+ * Returns `true` if another active subscription exists (or cannot be ruled out).
+ */
+async function hasOtherActiveSubscription(
+  stripeSecretKey: string | undefined,
+  customerId: string | null | undefined,
+  deletedSubId: string | undefined
+): Promise<boolean> {
+  if (!stripeSecretKey || !customerId) return false;
+  try {
+    const url = `${STRIPE_API_BASE}/subscriptions?customer=${encodeURIComponent(customerId)}&status=active&limit=5`;
+    const res = await fetch(url, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${stripeSecretKey}` },
+    });
+    if (!res.ok) return true; // Fail safe: do not revoke paid entitlement on transient Stripe API error
+    const body = (await res.json()) as { data?: Array<{ id?: string }> };
+    const others = (body.data ?? []).filter((s) => s.id && s.id !== deletedSubId);
+    return others.length > 0;
+  } catch {
+    return true; // Fail safe on network blip
+  }
+}
+
 export async function POST(request: Request) {
+  let claimedEventKey: string | null = null;
   try {
     const webhookSecret = getRuntimeEnv('STRIPE_WEBHOOK_SECRET');
     if (!webhookSecret) {
@@ -61,14 +93,18 @@ export async function POST(request: Request) {
 
     const eventKey = `stripe:${event.id}`;
 
-    // Skip already-completed events (read-only check; claim is written ONLY after
-    // the mutation succeeds so a transient DB error never swallows a paid upgrade).
-    const existing = await sql`
-      SELECT event_id FROM webhook_events WHERE event_id = ${eventKey} LIMIT 1
+    // Atomic concurrency-safe claim: only one concurrent delivery can proceed.
+    // Released in the catch block if side effects fail so Stripe retries recover.
+    const claimed = await sql`
+      INSERT INTO webhook_events (event_id, seen_at)
+      VALUES (${eventKey}, NOW())
+      ON CONFLICT (event_id) DO NOTHING
+      RETURNING event_id
     `;
-    if (existing.length > 0) {
+    if (claimed.length === 0) {
       return NextResponse.json({ received: true, duplicate: true }, { status: 200 });
     }
+    claimedEventKey = eventKey;
 
     if (
       event.type === 'checkout.session.completed' ||
@@ -131,34 +167,57 @@ export async function POST(request: Request) {
     } else if (event.type === 'customer.subscription.deleted') {
       const obj = event.data?.object;
       const orgId = obj?.metadata?.orgId ?? null;
-      if (orgId) {
-        await sql`
-          UPDATE organizations
-          SET plan = 'FREE'::"OrgPlan"
-          WHERE id = ${orgId}
-        `;
-        await recordAudit({
-          action: 'billing.subscription_canceled',
-          orgId,
-          targetType: 'organization',
-          targetId: orgId,
-          metadata: {
-            provider: 'stripe',
+      const tierId = obj?.metadata?.tierId ?? null;
+
+      if (orgId && tierId && getSeatTier(tierId)) {
+        const stripeSecretKey = getRuntimeEnv('STRIPE_SECRET_KEY');
+        const stillActive = await hasOtherActiveSubscription(
+          stripeSecretKey,
+          obj?.customer,
+          obj?.id
+        );
+        if (stillActive) {
+          log('info', 'billing.subscription_deleted_superseded', {
             eventId: event.id,
-          },
-        });
+            orgId,
+            tierId,
+          });
+        } else {
+          // Only downgrade if the org is still on the plan matching the canceled
+          // subscription's tier — prevents an older canceled sub from revoking
+          // a newer higher-tier plan (e.g., old PRO sub vs active ENTERPRISE).
+          const canceledPlan = planForTierId(tierId);
+          await sql`
+            UPDATE organizations
+            SET plan = 'FREE'::"OrgPlan"
+            WHERE id = ${orgId} AND plan = ${canceledPlan}::"OrgPlan"
+          `;
+          await recordAudit({
+            action: 'billing.subscription_canceled',
+            orgId,
+            targetType: 'organization',
+            targetId: orgId,
+            metadata: {
+              provider: 'stripe',
+              eventId: event.id,
+              tierId,
+              canceledPlan,
+            },
+          });
+        }
       }
     }
 
-    // Record idempotency marker ONLY after side effects succeed.
-    await sql`
-      INSERT INTO webhook_events (event_id, seen_at)
-      VALUES (${eventKey}, NOW())
-      ON CONFLICT (event_id) DO NOTHING
-    `;
-
     return NextResponse.json({ received: true }, { status: 200 });
   } catch (error) {
+    // Release the idempotency claim on failure so Stripe retries can recover.
+    if (claimedEventKey) {
+      try {
+        await sql`DELETE FROM webhook_events WHERE event_id = ${claimedEventKey}`;
+      } catch {
+        // Best-effort cleanup; original error still returns 500
+      }
+    }
     const requestId = requestIdFrom(request.headers);
     log('error', 'billing.webhook_failed', { requestId, ...errorFields(error) });
     return NextResponse.json({ error: 'Failed to process Stripe webhook' }, { status: 500 });

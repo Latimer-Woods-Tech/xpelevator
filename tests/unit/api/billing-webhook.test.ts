@@ -48,7 +48,8 @@ describe('POST /api/billing/webhook (Law 7 money hardening)', () => {
     getRuntimeEnvMock.mockImplementation((k: string) =>
       k === 'STRIPE_WEBHOOK_SECRET' ? SECRET : undefined
     );
-    sqlMock.mockResolvedValue([]);
+    // Default: atomic claim succeeds
+    sqlMock.mockResolvedValue([{ event_id: 'stripe:evt' }]);
     recordAuditMock.mockResolvedValue(undefined);
   });
 
@@ -57,6 +58,21 @@ describe('POST /api/billing/webhook (Law 7 money hardening)', () => {
     const res = await POST(makeReq(body, 't=12345,v1=deadbeef'));
     expect(res.status).toBe(401);
     expect(sqlMock).not.toHaveBeenCalled();
+  });
+
+  it('skips duplicate delivery atomically when INSERT ... ON CONFLICT returns 0 rows', async () => {
+    sqlMock.mockResolvedValueOnce([]);
+    const body = JSON.stringify({
+      id: 'evt_dup',
+      type: 'checkout.session.completed',
+      data: { object: { payment_status: 'paid', metadata: { orgId: 'org-1', tierId: 'voice' } } },
+    });
+    const sig = await signStripeBody(body, SECRET);
+    const res = await POST(makeReq(body, sig));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ received: true, duplicate: true });
+    expect(sqlMock).toHaveBeenCalledTimes(1);
+    expect(recordAuditMock).not.toHaveBeenCalled();
   });
 
   it('ignores unpaid checkout.session.completed without upgrading plan', async () => {
@@ -73,12 +89,12 @@ describe('POST /api/billing/webhook (Law 7 money hardening)', () => {
     const sig = await signStripeBody(body, SECRET);
     const res = await POST(makeReq(body, sig));
     expect(res.status).toBe(200);
-    // Only the initial SELECT check should run — no UPDATE organizations, no INSERT webhook_events.
+    // Only the atomic claim ran — no UPDATE organizations.
     expect(sqlMock).toHaveBeenCalledTimes(1);
     expect(recordAuditMock).not.toHaveBeenCalled();
   });
 
-  it('upgrades plan monotonically and writes webhook_events AFTER update succeeds', async () => {
+  it('upgrades plan monotonically with explicit OrgPlan casts', async () => {
     const body = JSON.stringify({
       id: 'evt_paid',
       type: 'checkout.session.completed',
@@ -92,22 +108,23 @@ describe('POST /api/billing/webhook (Law 7 money hardening)', () => {
     const sig = await signStripeBody(body, SECRET);
     const res = await POST(makeReq(body, sig));
     expect(res.status).toBe(200);
-    // 1: SELECT webhook_events, 2: UPDATE organizations, 3: INSERT webhook_events
-    expect(sqlMock).toHaveBeenCalledTimes(3);
+    expect(sqlMock).toHaveBeenCalledTimes(2);
+    const claimQuery = (sqlMock.mock.calls[0][0] as TemplateStringsArray).join(' ');
+    expect(claimQuery).toContain('INSERT INTO webhook_events');
+    expect(claimQuery).toContain('RETURNING event_id');
     const updateQuery = (sqlMock.mock.calls[1][0] as TemplateStringsArray).join(' ');
     expect(updateQuery).toContain('::"OrgPlan"');
     expect(updateQuery).toContain("WHEN plan = 'ENTERPRISE'::\"OrgPlan\" THEN 'ENTERPRISE'::\"OrgPlan\"");
-    const insertQuery = (sqlMock.mock.calls[2][0] as TemplateStringsArray).join(' ');
-    expect(insertQuery).toContain('INSERT INTO webhook_events');
     expect(recordAuditMock).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'billing.plan_updated', orgId: 'org-1' })
     );
   });
 
-  it('returns 500 without recording webhook_events if UPDATE throws (retry-safe)', async () => {
+  it('releases webhook_events claim and returns 500 if UPDATE throws (retry-safe)', async () => {
     sqlMock
-      .mockResolvedValueOnce([]) // SELECT webhook_events -> not seen
-      .mockRejectedValueOnce(new Error('transient db blip')); // UPDATE organizations throws
+      .mockResolvedValueOnce([{ event_id: 'stripe:evt_blip' }]) // atomic claim succeeds
+      .mockRejectedValueOnce(new Error('transient db blip')) // UPDATE throws
+      .mockResolvedValueOnce([]); // DELETE releases claim
 
     const body = JSON.stringify({
       id: 'evt_blip',
@@ -122,20 +139,24 @@ describe('POST /api/billing/webhook (Law 7 money hardening)', () => {
     const sig = await signStripeBody(body, SECRET);
     const res = await POST(makeReq(body, sig));
     expect(res.status).toBe(500);
-    // Never reached INSERT INTO webhook_events, so Stripe retry will recover!
-    expect(sqlMock).toHaveBeenCalledTimes(2);
+    expect(sqlMock).toHaveBeenCalledTimes(3);
+    const deleteQuery = (sqlMock.mock.calls[2][0] as TemplateStringsArray).join(' ');
+    expect(deleteQuery).toContain('DELETE FROM webhook_events');
   });
 
-  it('downgrades to FREE and audits on customer.subscription.deleted', async () => {
+  it('downgrades only matching tier on customer.subscription.deleted', async () => {
     const body = JSON.stringify({
       id: 'evt_cancel',
       type: 'customer.subscription.deleted',
-      data: { object: { metadata: { orgId: 'org-9' } } },
+      data: { object: { id: 'sub_old', metadata: { orgId: 'org-9', tierId: 'voice' } } },
     });
     const sig = await signStripeBody(body, SECRET);
     const res = await POST(makeReq(body, sig));
     expect(res.status).toBe(200);
-    expect(sqlMock).toHaveBeenCalledTimes(3);
+    expect(sqlMock).toHaveBeenCalledTimes(2);
+    const updateQuery = (sqlMock.mock.calls[1][0] as TemplateStringsArray).join(' ');
+    expect(updateQuery).toContain('AND plan =');
+    expect(updateQuery).toContain('::"OrgPlan"');
     expect(recordAuditMock).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'billing.subscription_canceled', orgId: 'org-9' })
     );
