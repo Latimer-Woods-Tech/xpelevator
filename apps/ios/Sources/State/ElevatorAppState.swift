@@ -19,13 +19,13 @@ public final class ElevatorAppState: ObservableObject {
     public init(
         apiClient: XPElevatorApiClient = XPElevatorApiClient(),
         tokenStore: TokenStore = KeychainTokenStore(),
-        hapticTicker: HapticTicker = HapticTicker(),
-        webSignInCoordinator: WebSignInCoordinator = WebSignInCoordinator()
+        hapticTicker: HapticTicker? = nil,
+        webSignInCoordinator: WebSignInCoordinator? = nil
     ) {
         self.apiClient = apiClient
         self.tokenStore = tokenStore
-        self.hapticTicker = hapticTicker
-        self.webSignInCoordinator = webSignInCoordinator
+        self.hapticTicker = hapticTicker ?? HapticTicker()
+        self.webSignInCoordinator = webSignInCoordinator ?? WebSignInCoordinator()
     }
 
     public var floorProgress: FloorProgress {
