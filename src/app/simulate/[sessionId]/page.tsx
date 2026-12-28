@@ -28,6 +28,7 @@ export default function SimulationPage() {
     lastTiming,
     loading,
     sendMessage,
+    interruptStream,
     endConversation,
   } = hook;
 
@@ -155,6 +156,7 @@ export default function SimulationPage() {
         <VoiceChatInterface
           {...sharedProps}
           speechChunks={speechChunks}
+          interruptStream={interruptStream}
         />
       </>
     );
