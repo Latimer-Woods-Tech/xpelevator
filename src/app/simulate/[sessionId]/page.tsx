@@ -8,6 +8,7 @@ import { useChatSession } from '@/hooks/useChatSession';
 import ChatInterface from '@/components/ChatInterface';
 import VoiceChatInterface from '@/components/VoiceChatInterface';
 import PhoneInterface from '@/components/PhoneInterface';
+import { ThresholdBreath } from '@/components/ThresholdBreath';
 import { scoreTextClass, scoreBarClass } from '@/lib/score-color';
 
 export default function SimulationPage() {
@@ -149,30 +150,41 @@ export default function SimulationPage() {
 
   if (session?.type === 'VOICE') {
     return (
-      <VoiceChatInterface
-        {...sharedProps}
-        speechChunks={speechChunks}
-      />
+      <>
+        <ThresholdBreath />
+        <VoiceChatInterface
+          {...sharedProps}
+          speechChunks={speechChunks}
+        />
+      </>
     );
   }
 
   if (session?.type === 'PHONE') {
     return (
-      <PhoneInterface
-        session={session}
-        messages={messages}
-        sendMessage={sendMessage}
-        setSession={setSession}
-        sessionId={sessionId}
-        onEnded={() => {
-          fetch(`/api/chat?sessionId=${sessionId}`)
-            .then(r => r.json())
-            .then(setSession);
-        }}
-      />
+      <>
+        <ThresholdBreath />
+        <PhoneInterface
+          session={session}
+          messages={messages}
+          sendMessage={sendMessage}
+          setSession={setSession}
+          sessionId={sessionId}
+          onEnded={() => {
+            fetch(`/api/chat?sessionId=${sessionId}`)
+              .then(r => r.json())
+              .then(setSession);
+          }}
+        />
+      </>
     );
   }
 
   // Default: CHAT
-  return <ChatInterface {...sharedProps} />;
+  return (
+    <>
+      <ThresholdBreath />
+      <ChatInterface {...sharedProps} />
+    </>
+  );
 }

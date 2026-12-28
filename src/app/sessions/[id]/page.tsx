@@ -4,6 +4,7 @@ import { sql } from '@/lib/db';
 import { auth, signOut } from '@/auth';
 import { PageShell, Container, Badge, ButtonLink } from '@/components/ui';
 import { TopNav } from '@/components/ui/TopNav';
+import { GameTapeReview } from '@/components/GameTapeReview';
 import { scoreTextClass, scoreBarClass } from '@/lib/score-color';
 
 
@@ -132,8 +133,9 @@ export default async function SessionDetailPage({ params }: Props) {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Transcript */}
+          {/* Game Tape + Transcript */}
           <div className="lg:col-span-2">
+            <GameTapeReview sessionId={session.id} messages={session.messages} />
             <h2 className="text-lg font-semibold mb-4">Transcript</h2>
             {session.messages.length === 0 ? (
               <p className="text-slate-400 text-sm">No messages recorded.</p>

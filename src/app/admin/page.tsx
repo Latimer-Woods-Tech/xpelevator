@@ -5,6 +5,7 @@ import Link from 'next/link';
 import type { Criteria, JobTitle, Scenario, SimulationType } from '@/types';
 import { useToast, useConfirm } from '@/components/ui/feedback';
 import { SkeletonList } from '@/components/ui';
+import { ScenarioCompilerCard } from '@/components/ScenarioCompilerCard';
 import type { PackStatus, ScenarioUpgradeItem, UpgradePreviewCounts } from '@/lib/scenario-packs';
 import { upgradeActionLabel, summarizeUpgradeCounts } from '@/lib/scenario-packs';
 
@@ -434,6 +435,11 @@ function ScenariosTab() {
         icon="🎭"
         title="Scenarios"
         description="A scenario is a specific customer situation that employees practise — e.g. 'Angry customer with a late delivery'. Fill in plain-English descriptions below; no coding or JSON required. The simulator uses these details to play a realistic virtual customer."
+      />
+      <ScenarioCompilerCard
+        jobs={jobs}
+        selectedJobId={filterJobId}
+        onSaved={refresh}
       />
       <div className="flex items-center justify-between mb-6 gap-4">
         <select
