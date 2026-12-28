@@ -29,11 +29,10 @@ import path from "path";
 //  • media-src blob: — voice-mode audio playback uses blob URLs.
 //  • Permissions-Policy — microphone=(self) MUST stay: browser voice mode uses
 //    getUserMedia/Web Speech. Everything else is denied.
-const CSP = [
+const BASE_CSP_DIRECTIVES = [
   "default-src 'self'",
   "base-uri 'self'",
   "object-src 'none'",
-  "frame-ancestors 'none'",
   "form-action 'self'",
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
@@ -44,13 +43,23 @@ const CSP = [
   "worker-src 'self' blob:",
   "manifest-src 'self'",
   "upgrade-insecure-requests",
+];
+
+const CSP = [
+  ...BASE_CSP_DIRECTIVES.slice(0, 3),
+  "frame-ancestors 'none'",
+  ...BASE_CSP_DIRECTIVES.slice(3),
 ].join("; ");
 
-const SECURITY_HEADERS = [
-  { key: "Content-Security-Policy", value: CSP },
+const EMBED_CSP = [
+  ...BASE_CSP_DIRECTIVES.slice(0, 3),
+  "frame-ancestors *",
+  ...BASE_CSP_DIRECTIVES.slice(3),
+].join("; ");
+
+const SHARED_SECURITY_HEADERS = [
   { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
   { key: "X-Content-Type-Options", value: "nosniff" },
-  { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   {
     key: "Permissions-Policy",
@@ -58,13 +67,29 @@ const SECURITY_HEADERS = [
   },
 ];
 
+const SECURITY_HEADERS = [
+  { key: "Content-Security-Policy", value: CSP },
+  { key: "X-Frame-Options", value: "DENY" },
+  ...SHARED_SECURITY_HEADERS,
+];
+
+const EMBED_SECURITY_HEADERS = [
+  { key: "Content-Security-Policy", value: EMBED_CSP },
+  ...SHARED_SECURITY_HEADERS,
+];
+
 const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        // Every route — HTML documents and /api/* handlers alike.
-        source: "/:path*",
+        // All non-embed routes stay strictly protected against clickjacking.
+        source: "/((?!embed(?:/|$)).*)",
         headers: SECURITY_HEADERS,
+      },
+      {
+        // Embeddable practice widget routes allow iframe embedding.
+        source: "/embed/:path*",
+        headers: EMBED_SECURITY_HEADERS,
       },
     ];
   },

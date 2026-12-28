@@ -401,6 +401,26 @@ jobs:
                 | sed $'1s/^\xEF\xBB\xBF//' | tr -d '\r\n')" || telnyx_pub=""
           telnyx_api="$(gcloud secrets versions access latest --secret=XPELEVATOR_TELNYX_API --project="$proj" --quiet 2>/dev/null \
                 | sed $'1s/^\xEF\xBB\xBF//' | tr -d '\r\n')" || telnyx_api=""
+          # Optional integration & platform secrets (non-gating; fetched-and-exported
+          # only when present in GCP SM, staying OUT of the fail-capable assertion below).
+          resend_api="$(gcloud secrets versions access latest --secret=RESEND_API_KEY --project="$proj" --quiet 2>/dev/null \
+                | sed $'1s/^\xEF\xBB\xBF//' | tr -d '\r\n')" || resend_api=""
+          cf_ai_gw="$(gcloud secrets versions access latest --secret=AI_GATEWAY_URL --project="$proj" --quiet 2>/dev/null \
+                | sed $'1s/^\xEF\xBB\xBF//' | tr -d '\r\n')" || cf_ai_gw=""
+          telnyx_conn="$(gcloud secrets versions access latest --secret=TELNYX_CONNECTION_ID --project="$proj" --quiet 2>/dev/null \
+                | sed $'1s/^\xEF\xBB\xBF//' | tr -d '\r\n')" || telnyx_conn=""
+          stripe_sk="$(gcloud secrets versions access latest --secret=XPELEVATOR_STRIPE_SECRET_KEY --project="$proj" --quiet 2>/dev/null \
+                | sed $'1s/^\xEF\xBB\xBF//' | tr -d '\r\n')" || stripe_sk=""
+          stripe_wh="$(gcloud secrets versions access latest --secret=XPELEVATOR_STRIPE_WEBHOOK_SECRET --project="$proj" --quiet 2>/dev/null \
+                | sed $'1s/^\xEF\xBB\xBF//' | tr -d '\r\n')" || stripe_wh=""
+          google_id="$(gcloud secrets versions access latest --secret=XPELEVATOR_GOOGLE_CLIENT_ID --project="$proj" --quiet 2>/dev/null \
+                | sed $'1s/^\xEF\xBB\xBF//' | tr -d '\r\n')" || google_id=""
+          google_sec="$(gcloud secrets versions access latest --secret=XPELEVATOR_GOOGLE_CLIENT_SECRET --project="$proj" --quiet 2>/dev/null \
+                | sed $'1s/^\xEF\xBB\xBF//' | tr -d '\r\n')" || google_sec=""
+          telnyx_wh="$(gcloud secrets versions access latest --secret=XPELEVATOR_TELNYX_WEBHOOK_URL --project="$proj" --quiet 2>/dev/null \
+                | sed $'1s/^\xEF\xBB\xBF//' | tr -d '\r\n')" || telnyx_wh=""
+          call_bridge_sec="$(gcloud secrets versions access latest --secret=XPELEVATOR_CALL_TO_DRILL_SECRET --project="$proj" --quiet 2>/dev/null \
+                | sed $'1s/^\xEF\xBB\xBF//' | tr -d '\r\n')" || call_bridge_sec=""
           [ -n "$db" ]   && echo "::add-mask::$db"
           [ -n "$groq" ] && echo "::add-mask::$groq"
           [ -n "$auth" ] && echo "::add-mask::$auth"
@@ -408,6 +428,15 @@ jobs:
           [ -n "$posthog" ] && echo "::add-mask::$posthog"
           [ -n "$telnyx_pub" ] && echo "::add-mask::$telnyx_pub"
           [ -n "$telnyx_api" ] && echo "::add-mask::$telnyx_api"
+          [ -n "$resend_api" ] && echo "::add-mask::$resend_api"
+          [ -n "$cf_ai_gw" ] && echo "::add-mask::$cf_ai_gw"
+          [ -n "$telnyx_conn" ] && echo "::add-mask::$telnyx_conn"
+          [ -n "$stripe_sk" ] && echo "::add-mask::$stripe_sk"
+          [ -n "$stripe_wh" ] && echo "::add-mask::$stripe_wh"
+          [ -n "$google_id" ] && echo "::add-mask::$google_id"
+          [ -n "$google_sec" ] && echo "::add-mask::$google_sec"
+          [ -n "$telnyx_wh" ] && echo "::add-mask::$telnyx_wh"
+          [ -n "$call_bridge_sec" ] && echo "::add-mask::$call_bridge_sec"
           # --- Neon SELECT 1 (read-only) — export DATABASE_URL ONLY on PASS ---
           if [ -z "$db" ]; then
             echo "⚠️  XPELEVATOR_CONNECTION_STRING absent in SM — keeping GitHub-secret DATABASE_URL"
@@ -496,6 +525,79 @@ jobs:
           else
             echo "ℹ️  XPELEVATOR_TELNYX_API absent in SM — phone outbound calls unavailable (non-fatal)"
           fi
+          # --- Optional integration & platform secrets (non-gating) ---
+          resend_pass=ABSENT
+          if [ -n "$resend_api" ]; then
+            resend_pass=PASS
+            echo "RESEND_API_KEY=$resend_api" >> "$GITHUB_ENV"
+            echo "✅ SM RESEND_API_KEY present (${#resend_api} chars) → (RESEND_API_KEY ← GCP SM)"
+          else
+            echo "ℹ️  RESEND_API_KEY absent in SM — email delivery disabled (non-fatal)"
+          fi
+          cf_ai_gw_pass=ABSENT
+          if [ -n "$cf_ai_gw" ]; then
+            cf_ai_gw_pass=PASS
+            echo "CF_AI_GATEWAY_URL=$cf_ai_gw" >> "$GITHUB_ENV"
+            echo "✅ SM AI_GATEWAY_URL present (${#cf_ai_gw} chars) → (CF_AI_GATEWAY_URL ← GCP SM)"
+          else
+            echo "ℹ️  AI_GATEWAY_URL absent in SM — using default Groq endpoint (non-fatal)"
+          fi
+          telnyx_conn_pass=ABSENT
+          if [ -n "$telnyx_conn" ]; then
+            telnyx_conn_pass=PASS
+            echo "TELNYX_CONNECTION_ID=$telnyx_conn" >> "$GITHUB_ENV"
+            echo "✅ SM TELNYX_CONNECTION_ID present (${#telnyx_conn} chars) → (TELNYX_CONNECTION_ID ← GCP SM)"
+          else
+            echo "ℹ️  TELNYX_CONNECTION_ID absent in SM — Telnyx connection unset (non-fatal)"
+          fi
+          stripe_sk_pass=ABSENT
+          if [ -n "$stripe_sk" ]; then
+            stripe_sk_pass=PASS
+            echo "STRIPE_SECRET_KEY=$stripe_sk" >> "$GITHUB_ENV"
+            echo "✅ SM XPELEVATOR_STRIPE_SECRET_KEY present (${#stripe_sk} chars) → (STRIPE_SECRET_KEY ← GCP SM)"
+          else
+            echo "ℹ️  XPELEVATOR_STRIPE_SECRET_KEY absent in SM — Stripe checkout unavailable (non-fatal)"
+          fi
+          stripe_wh_pass=ABSENT
+          if [ -n "$stripe_wh" ]; then
+            stripe_wh_pass=PASS
+            echo "STRIPE_WEBHOOK_SECRET=$stripe_wh" >> "$GITHUB_ENV"
+            echo "✅ SM XPELEVATOR_STRIPE_WEBHOOK_SECRET present (${#stripe_wh} chars) → (STRIPE_WEBHOOK_SECRET ← GCP SM)"
+          else
+            echo "ℹ️  XPELEVATOR_STRIPE_WEBHOOK_SECRET absent in SM — Stripe webhook verifier stays fail-closed (non-fatal)"
+          fi
+          google_id_pass=ABSENT
+          if [ -n "$google_id" ]; then
+            google_id_pass=PASS
+            echo "AUTH_GOOGLE_ID=$google_id" >> "$GITHUB_ENV"
+            echo "✅ SM XPELEVATOR_GOOGLE_CLIENT_ID present (${#google_id} chars) → (AUTH_GOOGLE_ID ← GCP SM)"
+          else
+            echo "ℹ️  XPELEVATOR_GOOGLE_CLIENT_ID absent in SM — Google OAuth unset (non-fatal)"
+          fi
+          google_sec_pass=ABSENT
+          if [ -n "$google_sec" ]; then
+            google_sec_pass=PASS
+            echo "AUTH_GOOGLE_SECRET=$google_sec" >> "$GITHUB_ENV"
+            echo "✅ SM XPELEVATOR_GOOGLE_CLIENT_SECRET present (${#google_sec} chars) → (AUTH_GOOGLE_SECRET ← GCP SM)"
+          else
+            echo "ℹ️  XPELEVATOR_GOOGLE_CLIENT_SECRET absent in SM — Google OAuth secret unset (non-fatal)"
+          fi
+          telnyx_wh_pass=ABSENT
+          if [ -n "$telnyx_wh" ]; then
+            telnyx_wh_pass=PASS
+            echo "TELNYX_WEBHOOK_URL=$telnyx_wh" >> "$GITHUB_ENV"
+            echo "✅ SM XPELEVATOR_TELNYX_WEBHOOK_URL present (${#telnyx_wh} chars) → (TELNYX_WEBHOOK_URL ← GCP SM)"
+          else
+            echo "ℹ️  XPELEVATOR_TELNYX_WEBHOOK_URL absent in SM — Telnyx webhook URL unset (non-fatal)"
+          fi
+          call_bridge_pass=ABSENT
+          if [ -n "$call_bridge_sec" ]; then
+            call_bridge_pass=PASS
+            echo "CALL_TO_DRILL_WEBHOOK_SECRET=$call_bridge_sec" >> "$GITHUB_ENV"
+            echo "✅ SM XPELEVATOR_CALL_TO_DRILL_SECRET present (${#call_bridge_sec} chars) → (CALL_TO_DRILL_WEBHOOK_SECRET ← GCP SM)"
+          else
+            echo "ℹ️  XPELEVATOR_CALL_TO_DRILL_SECRET absent in SM — call-to-drill webhook stays fail-closed (non-fatal)"
+          fi
           # --- job-summary evidence table (source actually used) ---
           src_db="GitHub secret (fallback)";   [ "$db_pass" = "PASS" ]   && src_db="GCP SM"
           src_groq="GitHub secret (fallback)"; [ "$groq_pass" = "PASS" ] && src_groq="GCP SM"
@@ -512,8 +614,17 @@ jobs:
             echo "| XPELEVATOR_POSTHOG_KEY | non-empty, non-gating | $posthog_pass | $([ "$posthog_pass" = "PASS" ] && echo 'GCP SM' || echo '— (sink no-ops)') |"
             echo "| TELNYX_PUBLIC_KEY | non-empty, non-gating | $telnyx_pub_pass | $([ "$telnyx_pub_pass" = "PASS" ] && echo 'GCP SM' || echo '— (webhook fail-closed)') |"
             echo "| XPELEVATOR_TELNYX_API | non-empty, non-gating | $telnyx_api_pass | $([ "$telnyx_api_pass" = "PASS" ] && echo 'GCP SM' || echo '— (outbound unavailable)') |"
+            echo "| RESEND_API_KEY | non-empty, non-gating | $resend_pass | $([ "$resend_pass" = "PASS" ] && echo 'GCP SM' || echo '— (unset)') |"
+            echo "| AI_GATEWAY_URL | non-empty, non-gating | $cf_ai_gw_pass | $([ "$cf_ai_gw_pass" = "PASS" ] && echo 'GCP SM' || echo '— (unset)') |"
+            echo "| TELNYX_CONNECTION_ID | non-empty, non-gating | $telnyx_conn_pass | $([ "$telnyx_conn_pass" = "PASS" ] && echo 'GCP SM' || echo '— (unset)') |"
+            echo "| XPELEVATOR_STRIPE_SECRET_KEY | non-empty, non-gating | $stripe_sk_pass | $([ "$stripe_sk_pass" = "PASS" ] && echo 'GCP SM' || echo '— (unset)') |"
+            echo "| XPELEVATOR_STRIPE_WEBHOOK_SECRET | non-empty, non-gating | $stripe_wh_pass | $([ "$stripe_wh_pass" = "PASS" ] && echo 'GCP SM' || echo '— (webhook fail-closed)') |"
+            echo "| XPELEVATOR_GOOGLE_CLIENT_ID | non-empty, non-gating | $google_id_pass | $([ "$google_id_pass" = "PASS" ] && echo 'GCP SM' || echo '— (unset)') |"
+            echo "| XPELEVATOR_GOOGLE_CLIENT_SECRET | non-empty, non-gating | $google_sec_pass | $([ "$google_sec_pass" = "PASS" ] && echo 'GCP SM' || echo '— (unset)') |"
+            echo "| XPELEVATOR_TELNYX_WEBHOOK_URL | non-empty, non-gating | $telnyx_wh_pass | $([ "$telnyx_wh_pass" = "PASS" ] && echo 'GCP SM' || echo '— (unset)') |"
+            echo "| XPELEVATOR_CALL_TO_DRILL_SECRET | non-empty, non-gating | $call_bridge_pass | $([ "$call_bridge_pass" = "PASS" ] && echo 'GCP SM' || echo '— (webhook fail-closed)') |"
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "CUTOVER RESULT: DATABASE_URL=$db_pass ($src_db) GROQ=$groq_pass ($src_groq) AUTH_SECRET=$auth_pass ($src_auth) SENTRY_DSN=$sentry_pass POSTHOG_KEY=$posthog_pass TELNYX_PUBLIC_KEY=$telnyx_pub_pass TELNYX_API_KEY=$telnyx_api_pass"
+          echo "CUTOVER RESULT: DATABASE_URL=$db_pass ($src_db) GROQ=$groq_pass ($src_groq) AUTH_SECRET=$auth_pass ($src_auth) SENTRY_DSN=$sentry_pass POSTHOG_KEY=$posthog_pass TELNYX_PUBLIC_KEY=$telnyx_pub_pass TELNYX_API_KEY=$telnyx_api_pass RESEND_API_KEY=$resend_pass CF_AI_GATEWAY_URL=$cf_ai_gw_pass TELNYX_CONNECTION_ID=$telnyx_conn_pass STRIPE_SECRET_KEY=$stripe_sk_pass STRIPE_WEBHOOK_SECRET=$stripe_wh_pass AUTH_GOOGLE_ID=$google_id_pass AUTH_GOOGLE_SECRET=$google_sec_pass TELNYX_WEBHOOK_URL=$telnyx_wh_pass CALL_TO_DRILL_WEBHOOK_SECRET=$call_bridge_pass"
           # Fail-capable (non-blocking) unless ALL THREE SM copies validated: keeps
           # proof-of-rejection honest — a stale/absent SM value yields a red step AND falls back.
           [ "$db_pass" = "PASS" ] && [ "$groq_pass" = "PASS" ] && [ "$auth_pass" = "PASS" ]
@@ -587,6 +698,60 @@ jobs:
             echo "✅ TELNYX_API_KEY set on Pages production (phone outbound calls live)"
           else
             echo "ℹ️  TELNYX_API_KEY unset — skipping (phone outbound unavailable)"
+          fi
+          if [ -n "${RESEND_API_KEY:-}" ]; then
+            printf '%s' "$RESEND_API_KEY" | npx wrangler pages secret put RESEND_API_KEY --project-name="$CF_PROJECT"
+            echo "✅ RESEND_API_KEY set on Pages production"
+          else
+            echo "ℹ️  RESEND_API_KEY unset — skipping"
+          fi
+          if [ -n "${CF_AI_GATEWAY_URL:-}" ]; then
+            printf '%s' "$CF_AI_GATEWAY_URL" | npx wrangler pages secret put CF_AI_GATEWAY_URL --project-name="$CF_PROJECT"
+            echo "✅ CF_AI_GATEWAY_URL set on Pages production"
+          else
+            echo "ℹ️  CF_AI_GATEWAY_URL unset — skipping"
+          fi
+          if [ -n "${TELNYX_CONNECTION_ID:-}" ]; then
+            printf '%s' "$TELNYX_CONNECTION_ID" | npx wrangler pages secret put TELNYX_CONNECTION_ID --project-name="$CF_PROJECT"
+            echo "✅ TELNYX_CONNECTION_ID set on Pages production"
+          else
+            echo "ℹ️  TELNYX_CONNECTION_ID unset — skipping"
+          fi
+          if [ -n "${STRIPE_SECRET_KEY:-}" ]; then
+            printf '%s' "$STRIPE_SECRET_KEY" | npx wrangler pages secret put STRIPE_SECRET_KEY --project-name="$CF_PROJECT"
+            echo "✅ STRIPE_SECRET_KEY set on Pages production"
+          else
+            echo "ℹ️  STRIPE_SECRET_KEY unset — skipping"
+          fi
+          if [ -n "${STRIPE_WEBHOOK_SECRET:-}" ]; then
+            printf '%s' "$STRIPE_WEBHOOK_SECRET" | npx wrangler pages secret put STRIPE_WEBHOOK_SECRET --project-name="$CF_PROJECT"
+            echo "✅ STRIPE_WEBHOOK_SECRET set on Pages production"
+          else
+            echo "ℹ️  STRIPE_WEBHOOK_SECRET unset — skipping"
+          fi
+          if [ -n "${AUTH_GOOGLE_ID:-}" ]; then
+            printf '%s' "$AUTH_GOOGLE_ID" | npx wrangler pages secret put AUTH_GOOGLE_ID --project-name="$CF_PROJECT"
+            echo "✅ AUTH_GOOGLE_ID set on Pages production"
+          else
+            echo "ℹ️  AUTH_GOOGLE_ID unset — skipping"
+          fi
+          if [ -n "${AUTH_GOOGLE_SECRET:-}" ]; then
+            printf '%s' "$AUTH_GOOGLE_SECRET" | npx wrangler pages secret put AUTH_GOOGLE_SECRET --project-name="$CF_PROJECT"
+            echo "✅ AUTH_GOOGLE_SECRET set on Pages production"
+          else
+            echo "ℹ️  AUTH_GOOGLE_SECRET unset — skipping"
+          fi
+          if [ -n "${TELNYX_WEBHOOK_URL:-}" ]; then
+            printf '%s' "$TELNYX_WEBHOOK_URL" | npx wrangler pages secret put TELNYX_WEBHOOK_URL --project-name="$CF_PROJECT"
+            echo "✅ TELNYX_WEBHOOK_URL set on Pages production"
+          else
+            echo "ℹ️  TELNYX_WEBHOOK_URL unset — skipping"
+          fi
+          if [ -n "${CALL_TO_DRILL_WEBHOOK_SECRET:-}" ]; then
+            printf '%s' "$CALL_TO_DRILL_WEBHOOK_SECRET" | npx wrangler pages secret put CALL_TO_DRILL_WEBHOOK_SECRET --project-name="$CF_PROJECT"
+            echo "✅ CALL_TO_DRILL_WEBHOOK_SECRET set on Pages production"
+          else
+            echo "ℹ️  CALL_TO_DRILL_WEBHOOK_SECRET unset — skipping"
           fi
 
       - name: Set Pages PREVIEW-environment secrets (Pages REST API)
