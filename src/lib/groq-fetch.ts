@@ -17,6 +17,8 @@ export interface ChatCompletionRequest {
   temperature?: number;
   max_tokens?: number;
   stream?: boolean;
+  /** Keep live conversational turns snappy on reasoning models (e.g. gpt-oss-*). */
+  reasoning_effort?: 'low' | 'medium' | 'high';
 }
 
 /**

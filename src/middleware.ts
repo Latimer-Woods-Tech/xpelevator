@@ -52,12 +52,20 @@ const PUBLIC_EXACT_ROUTES = [
 
 // Routes whose SUBPATHS are also public (prefix match).
 //   - /api/auth      — NextAuth serves many paths under /api/auth/*
-//   - /api/branding  — the client-facing brand read `/api/branding/[slug]` is
-//     public by design (R-050): it returns ONLY brand-safe fields (name / logo /
-//     colors, no tenant data) so an operator's brand can render on the login
-//     shell before sign-in. It is read-only — there is no write verb under this
-//     prefix (the admin write path is the gated `/api/orgs/[id]/branding`).
-const PUBLIC_PREFIX_ROUTES = ['/api/auth', '/api/branding'];
+//   - /api/branding  — public brand-safe fields (name/logo/colors, no tenant data)
+//   - /api/audition  — public candidate audition intake & 3-turn challenge (rate-limited, no scripts)
+//   - /api/verify    — public read-only readiness certificate badge check (rate-limited, no PII)
+//   - /audition      — public candidate audition page
+//   - /verify        — public verifiable readiness certificate badge page
+// Note: `/api/auditions` (plural) and `/api/certificates` remain strictly authenticated!
+const PUBLIC_PREFIX_ROUTES = [
+  '/api/auth',
+  '/api/branding',
+  '/api/audition',
+  '/api/verify',
+  '/audition',
+  '/verify',
+];
 
 export default function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
