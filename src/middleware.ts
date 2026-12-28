@@ -49,6 +49,7 @@ const PUBLIC_EXACT_ROUTES = [
   '/api/plans', // Public seat-plan catalog for the operator pricing/signup surface — no secrets, no tenant data
   '/api/scenario-packs', // Public starter scenario-library catalog (operator inventory) — hidden-mechanic-safe, no scripts, no tenant data
   '/api/telnyx/webhook', // Has its own signature verification
+  '/api/mobile/me', // Enforces Bearer JWT authentication in handler (native mobile clients have no session cookie)
 ];
 
 // Routes whose SUBPATHS are also public (prefix match).
