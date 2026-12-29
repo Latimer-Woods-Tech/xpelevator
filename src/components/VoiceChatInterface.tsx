@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import MessageBubble from './MessageBubble';
 import AudioOrb, { type OrbMode } from './AudioOrb';
 import type { ChatSessionState } from '@/hooks/useChatSession';
-import { useVoiceAudio } from '@/hooks/useVoiceAudio';
+import { useVoiceAudio, transcribeAudioBlob } from '@/hooks/useVoiceAudio';
 import {
   computeRmsEnergy,
   shouldTriggerBargeIn,
@@ -128,6 +128,8 @@ export default function VoiceChatInterface({
   const [callSeconds, setCallSeconds] = useState(0);
 
   const recognitionRef = useRef<ISpeechRecognition | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
   const finalTranscriptRef = useRef('');
   const phaseRef = useRef<VoicePhase>('starting');
   const handsFreeRef = useRef(false);
@@ -190,17 +192,19 @@ export default function VoiceChatInterface({
     }
   }, []);
 
-  const { engineMode, isSpeaking, enqueueChunk, stopAll, getAmplitude } = useVoiceAudio({
+  const { engineMode, isSpeaking, enqueueChunk, stopAll, unlockAudio, getAmplitude } = useVoiceAudio({
     persona,
     selectedVoiceName,
     onSpeakingChange: handleSpeakingChange,
   });
 
-  // Feature detection (client-only)
+  // Feature detection (client-only): support either Web Speech STT or MediaRecorder -> Deepgram Nova-3
   useEffect(() => {
     const hasStt = !!(window.SpeechRecognition ?? window.webkitSpeechRecognition);
+    const hasMediaRecorder =
+      typeof window.MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
     const hasTts = !!window.speechSynthesis;
-    if (!hasStt || !hasTts) setPhase('unsupported');
+    if (!hasTts || (!hasStt && !hasMediaRecorder)) setPhase('unsupported');
   }, []);
 
   // Load available browser TTS voices for fallback picker
@@ -259,14 +263,97 @@ export default function VoiceChatInterface({
   useEffect(() => {
     return () => {
       recognitionRef.current?.abort();
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
+      }
+      if (mediaStreamRef.current) {
+        for (const t of mediaStreamRef.current.getTracks()) t.stop();
+        mediaStreamRef.current = null;
+      }
       stopAll();
     };
   }, [stopAll]);
 
+  const beginMediaRecorderRecognition = useCallback(() => {
+    if (typeof window.MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setPhase('unsupported');
+      return;
+    }
+
+    stopAll();
+    finalTranscriptRef.current = '';
+    setInterimText('');
+    phaseRef.current = 'listening';
+    setPhase('listening');
+
+    navigator.mediaDevices
+      .getUserMedia({ audio: true })
+      .then((stream) => {
+        if (phaseRef.current !== 'listening') {
+          for (const t of stream.getTracks()) t.stop();
+          return;
+        }
+        mediaStreamRef.current = stream;
+        const preferredMime =
+          typeof MediaRecorder.isTypeSupported === 'function' &&
+          MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+            ? 'audio/webm;codecs=opus'
+            : typeof MediaRecorder.isTypeSupported === 'function' &&
+              MediaRecorder.isTypeSupported('audio/mp4')
+            ? 'audio/mp4'
+            : undefined;
+        const recorder = preferredMime
+          ? new MediaRecorder(stream, { mimeType: preferredMime })
+          : new MediaRecorder(stream);
+        mediaRecorderRef.current = recorder;
+        const chunks: BlobPart[] = [];
+
+        recorder.ondataavailable = (ev: BlobEvent) => {
+          if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+        };
+
+        recorder.onstop = async () => {
+          for (const t of stream.getTracks()) t.stop();
+          if (mediaStreamRef.current === stream) mediaStreamRef.current = null;
+          mediaRecorderRef.current = null;
+          setBargedIn(false);
+
+          const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+          if (blob.size === 0 || phaseRef.current !== 'listening') {
+            if (phaseRef.current === 'listening') {
+              phaseRef.current = 'idle';
+              setPhase('idle');
+            }
+            return;
+          }
+
+          phaseRef.current = 'processing';
+          setPhase('processing');
+          const transcript = await transcribeAudioBlob(blob);
+          if (transcript) {
+            sendMessage(transcript);
+          } else {
+            phaseRef.current = 'idle';
+            setPhase('idle');
+          }
+        };
+
+        recorder.start();
+      })
+      .catch(() => {
+        setBargedIn(false);
+        phaseRef.current = 'idle';
+        setPhase('idle');
+      });
+  }, [sendMessage, stopAll]);
+
   const beginRecognition = useCallback(() => {
     const SpeechRecognitionAPI =
       window.SpeechRecognition ?? window.webkitSpeechRecognition;
-    if (!SpeechRecognitionAPI) return;
+    if (!SpeechRecognitionAPI) {
+      beginMediaRecorderRecognition();
+      return;
+    }
 
     stopAll();
 
@@ -339,15 +426,19 @@ export default function VoiceChatInterface({
   }, [interruptStream, beginRecognition, stopAll]);
 
   const handleMicPress = useCallback(() => {
+    unlockAudio();
     if (phaseRef.current === 'ai-speaking' || phaseRef.current === 'processing') {
       handleBargeIn();
     } else if (phaseRef.current === 'idle') {
       startListening();
     }
-  }, [handleBargeIn, startListening]);
+  }, [handleBargeIn, startListening, unlockAudio]);
 
   const stopListening = useCallback(() => {
     recognitionRef.current?.stop();
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop();
+    }
   }, []);
 
   // Global Spacebar push-to-talk / barge-in shortcut

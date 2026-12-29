@@ -13,6 +13,7 @@ import {
   type ScenarioDifficulty,
   type ScenarioPack,
 } from '@/lib/scenario-packs';
+import { getPublicSandboxScenarios } from '@/lib/sandbox';
 
 export const EMBED_MAX_TURNS = 3;
 export const EMBED_MAX_MESSAGE_CHARS = 1000;
@@ -246,6 +247,42 @@ export function findEmbedScenario(rawScenarioId: string): MatchedEmbedScenario |
         return { id: scenario.key, pack, scenario, index: i };
       }
     }
+  }
+
+  // Public homepage sandbox slugs (`angry-churn`, `price-shock`, `skeptical-client`)
+  const publicSandbox = getPublicSandboxScenarios();
+  const sbIdx = publicSandbox.findIndex(
+    (s) => s.id.toLowerCase() === query || slugifyTitle(s.label) === query
+  );
+  if (sbIdx !== -1) {
+    const sb = publicSandbox[sbIdx];
+    const syntheticScenario: PackScenario = {
+      key: sb.id,
+      name: sb.label,
+      type: 'CHAT',
+      summary: sb.context,
+      script: {
+        customerPersona: `${sb.customerName}, ${sb.customerRole}. ${sb.context}`,
+        customerObjective: 'Push back realistically until the rep takes clear ownership and proposes a concrete next step.',
+        difficulty: 'hard',
+        hints: [],
+        openingLine: sb.openingLine,
+      },
+    };
+    const syntheticPack: ScenarioPack = {
+      id: 'public-sandbox',
+      name: 'Live Challenge Scenarios',
+      vertical: sb.badge,
+      jobTitle: { name: sb.customerRole, description: sb.context },
+      description: sb.context,
+      scenarios: [syntheticScenario],
+    };
+    return {
+      id: sb.id,
+      pack: syntheticPack,
+      scenario: syntheticScenario,
+      index: sbIdx,
+    };
   }
 
   return null;

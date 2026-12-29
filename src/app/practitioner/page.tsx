@@ -123,7 +123,7 @@ export default function PractitionerLandingPage() {
                   </p>
                   <div className="flex items-center gap-3">
                     <ButtonLink href="/library" variant="secondary" size="sm">
-                      Browse all 7 packs
+                      Browse all {catalog.packs.length} packs
                     </ButtonLink>
                     <ButtonLink href="/pricing" variant="primary" size="sm">
                       See practitioner plans

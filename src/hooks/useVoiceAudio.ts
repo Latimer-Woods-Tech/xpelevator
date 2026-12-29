@@ -32,6 +32,8 @@ export interface UseVoiceAudioResult {
   isSpeaking: boolean;
   enqueueChunk: (text: string) => void;
   stopAll: () => void;
+  /** Call synchronously inside a user touch/click gesture to unlock iOS Web Audio. */
+  unlockAudio: () => void;
   /** Returns current output RMS amplitude in [0, 1] for 60fps orb animation. */
   getAmplitude: () => number;
 }
@@ -176,11 +178,29 @@ export function useVoiceAudio({
     }
   }, []);
 
+  const unlockAudio = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    const AudioCtx =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    try {
+      if (!audioCtxRef.current) {
+        audioCtxRef.current = new AudioCtx();
+      }
+      if (audioCtxRef.current.state === 'suspended') {
+        audioCtxRef.current.resume().catch(() => {});
+      }
+    } catch {
+      // Best-effort iOS gesture unlock
+    }
+  }, []);
+
   const playBlob = useCallback(
-    (blob: Blob): Promise<void> => {
+    (blob: Blob): Promise<boolean> => {
       return new Promise((resolve) => {
         if (typeof URL === 'undefined' || typeof Audio === 'undefined') {
-          resolve();
+          resolve(false);
           return;
         }
         const url = URL.createObjectURL(blob);
@@ -191,18 +211,18 @@ export function useVoiceAudio({
         ensureAnalyser(audio);
 
         let settled = false;
-        const cleanup = () => {
+        const finish = (played: boolean) => {
           if (settled) return;
           settled = true;
           if (activeAudioRef.current === audio) activeAudioRef.current = null;
           if (activeUrlRef.current === url) activeUrlRef.current = null;
           URL.revokeObjectURL(url);
-          resolve();
+          resolve(played);
         };
 
-        audio.onended = cleanup;
-        audio.onerror = cleanup;
-        audio.play().catch(cleanup);
+        audio.onended = () => finish(true);
+        audio.onerror = () => finish(false);
+        audio.play().catch(() => finish(false));
       });
     },
     [ensureAnalyser]
@@ -223,7 +243,10 @@ export function useVoiceAudio({
         if (item.controller.signal.aborted) continue;
 
         if (blob) {
-          await playBlob(blob);
+          const played = await playBlob(blob);
+          if (!played && !item.controller.signal.aborted) {
+            await speakWithWebSpeech(item.text);
+          }
         } else {
           await speakWithWebSpeech(item.text);
         }
@@ -360,6 +383,7 @@ export function useVoiceAudio({
     isSpeaking,
     enqueueChunk,
     stopAll,
+    unlockAudio,
     getAmplitude,
   };
 }
