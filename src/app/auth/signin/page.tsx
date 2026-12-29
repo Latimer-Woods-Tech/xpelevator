@@ -35,12 +35,8 @@ function SignInForm() {
   useEffect(() => {
     let cancelled = false;
     const host = typeof window !== 'undefined' ? window.location.hostname.toLowerCase() : '';
-    const isDefaultHost =
-      host === 'xpelevator.com' ||
-      host === 'www.xpelevator.com' ||
-      host === 'localhost' ||
-      host === '127.0.0.1';
-    if (!orgSlug && isDefaultHost) return;
+    const isProductionApex = host === 'xpelevator.com' || host === 'www.xpelevator.com';
+    if (!orgSlug && isProductionApex) return;
 
     const url = orgSlug
       ? `/api/branding/${encodeURIComponent(orgSlug)}`
