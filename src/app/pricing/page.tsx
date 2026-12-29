@@ -71,7 +71,7 @@ export default function PricingPage() {
             Buy trainee seats at wholesale, put your own brand on the workspace,
             and keep the margin. <strong className="text-white">You set your own retail price.</strong>
           </p>
-          <div className="inline-flex items-center gap-2 mt-6 px-4 py-2 rounded-full bg-emerald-950/60 border border-emerald-700/70 text-emerald-200 text-xs font-medium">
+          <div className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1 mt-6 px-4 py-2 rounded-2xl sm:rounded-full bg-emerald-950/60 border border-emerald-700/70 text-emerald-200 text-xs font-medium text-center leading-snug">
             <span>{formatDollars(catalog.platformFeeCents)} founding operator platform fee</span>
             <span aria-hidden="true">•</span>
             <span>Pay only for active seats</span>

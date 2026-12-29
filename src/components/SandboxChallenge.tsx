@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, type FormEvent } from 'react';
+import { useState, useRef, useEffect, type FormEvent } from 'react';
 import {
   SANDBOX_MAX_TURNS,
   SANDBOX_MAX_MESSAGE_CHARS,
@@ -30,6 +30,14 @@ export function SandboxChallenge({ scenarios }: SandboxChallengeProps) {
   const [scorecard, setScorecard] = useState<SandboxScorecard | null>(null);
   const [copied, setCopied] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const transcriptRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = transcriptRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [messages.length, sending, scorecard]);
 
   if (!scenario) return null;
 
@@ -189,6 +197,7 @@ export function SandboxChallenge({ scenarios }: SandboxChallengeProps) {
 
       {/* Conversation thread */}
       <div
+        ref={transcriptRef}
         aria-live="polite"
         className="mb-4 max-h-80 space-y-3 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950/80 p-4"
       >
