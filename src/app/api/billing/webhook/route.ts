@@ -16,6 +16,7 @@ import { getRuntimeEnv } from '@/lib/runtime-env';
 import { getSeatTier } from '@/lib/plans';
 import { planForTierId, verifyStripeWebhookSignature } from '@/lib/stripe';
 import { errorFields, log, requestIdFrom } from '@/lib/log';
+import { dispatchEvent } from '@/lib/posthog';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -180,6 +181,13 @@ export async function POST(request: Request) {
       if (updated.length === 0) {
         return NextResponse.json({ received: true, duplicate: true }, { status: 200 });
       }
+
+      dispatchEvent('paid_seat_activated', `org:${orgId}`, {
+        orgId,
+        tierId,
+        plan: nextPlan,
+        seats: obj?.metadata?.seats ?? null,
+      });
 
       return NextResponse.json({ received: true }, { status: 200 });
     }
