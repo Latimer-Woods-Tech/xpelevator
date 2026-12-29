@@ -60,6 +60,7 @@ public final class XPElevatorApiClient {
     private let transport: HTTPTransport
     private let tokenStore: TokenStore
     private let decoder: JSONDecoder
+    private let encoder: JSONEncoder
 
     public init(
         baseURL: URL = XPElevatorApiClient.defaultBaseURL,
@@ -70,6 +71,7 @@ public final class XPElevatorApiClient {
         self.transport = transport
         self.tokenStore = tokenStore
         self.decoder = JSONDecoder()
+        self.encoder = JSONEncoder()
     }
 
     public static func validateTrustedURL(_ url: URL) throws {
@@ -143,6 +145,48 @@ public final class XPElevatorApiClient {
             }
         case 401:
             throw disambiguate401(from: data)
+        default:
+            let message = decodeServerError(from: data)
+            throw XPElevatorApiError.httpError(statusCode: httpResponse.statusCode, message: message)
+        }
+    }
+
+    public func runSandboxTurn(
+        scenarioId: String,
+        message: String,
+        history: [SandboxMessage],
+        endpointURL: URL? = nil
+    ) async throws -> SandboxTurnResponse {
+        let targetURL = endpointURL ?? baseURL.appendingPathComponent("api/sandbox")
+
+        // Pin strictly to https://xpelevator.com BEFORE sending any rehearsal payload.
+        try Self.validateTrustedURL(targetURL)
+
+        let payload = SandboxTurnRequest(
+            scenarioId: scenarioId,
+            message: message,
+            history: history
+        )
+
+        var request = URLRequest(url: targetURL)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        do {
+            request.httpBody = try encoder.encode(payload)
+        } catch {
+            throw XPElevatorApiError.invalidResponse
+        }
+
+        let (data, httpResponse) = try await perform(request)
+
+        switch httpResponse.statusCode {
+        case 200...299:
+            do {
+                return try decoder.decode(SandboxTurnResponse.self, from: data)
+            } catch {
+                throw XPElevatorApiError.decodingFailed
+            }
         default:
             let message = decodeServerError(from: data)
             throw XPElevatorApiError.httpError(statusCode: httpResponse.statusCode, message: message)

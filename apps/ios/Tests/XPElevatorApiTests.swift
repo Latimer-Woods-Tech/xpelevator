@@ -284,4 +284,175 @@ final class XPElevatorApiTests: XCTestCase {
         XCTAssertEqual(tokenStore.clearCount, 1)
         XCTAssertNil(tokenStore.storedToken)
     }
+
+    func testRunSandboxTurnPostsToTrustedEndpointAndDecodesTurn1AndTurn3Scorecard() async throws {
+        let transport = MockHTTPTransport()
+        let tokenStore = SpyTokenStore()
+
+        let turn1Json = """
+        {
+          "scenarioId": "angry-churn",
+          "turn": 1,
+          "maxTurns": 3,
+          "done": false,
+          "reply": "My dispatch team missed four client pickups yesterday. What changes tomorrow morning?"
+        }
+        """.data(using: .utf8)!
+
+        transport.nextHandler = { request in
+            XCTAssertEqual(request.httpMethod, "POST")
+            XCTAssertEqual(request.url?.absoluteString, "https://xpelevator.com/api/sandbox")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
+            XCTAssertNotNil(request.httpBody)
+            let decodedBody = try JSONDecoder().decode(SandboxTurnRequest.self, from: request.httpBody!)
+            XCTAssertEqual(decodedBody.scenarioId, "angry-churn")
+            XCTAssertEqual(decodedBody.message, "I hear you. Losing half a day is on us.")
+            XCTAssertEqual(decodedBody.history.count, 1)
+
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            return (turn1Json, response)
+        }
+
+        let client = XPElevatorApiClient(transport: transport, tokenStore: tokenStore)
+        let openingHistory = [
+            SandboxMessage(role: "customer", content: SandboxScenarioPreset.allPresets[0].openingLine)
+        ]
+
+        let turn1 = try await client.runSandboxTurn(
+            scenarioId: "angry-churn",
+            message: "I hear you. Losing half a day is on us.",
+            history: openingHistory
+        )
+
+        XCTAssertEqual(turn1.scenarioId, "angry-churn")
+        XCTAssertEqual(turn1.turn, 1)
+        XCTAssertEqual(turn1.maxTurns, 3)
+        XCTAssertFalse(turn1.done)
+        XCTAssertNil(turn1.scorecard)
+        XCTAssertEqual(tokenStore.readCount, 0)
+
+        let turn3Json = """
+        {
+          "scenarioId": "angry-churn",
+          "turn": 3,
+          "maxTurns": 3,
+          "done": true,
+          "reply": "Fine. Put that commitment in an email today with the incident log.",
+          "scorecard": {
+            "scenarioId": "angry-churn",
+            "overallScore": 8.6,
+            "criteriaScores": [
+              {
+                "id": "de-escalation",
+                "label": "De-escalation & Empathy",
+                "weight": 35,
+                "score": 8.8,
+                "feedback": "Validated the business hit directly without sounding scripted."
+              },
+              {
+                "id": "ownership",
+                "label": "Direct Ownership",
+                "weight": 35,
+                "score": 8.5,
+                "feedback": "Took clear accountability with a specific action and timeline."
+              },
+              {
+                "id": "next-step",
+                "label": "Clear Path Forward",
+                "weight": 30,
+                "score": 8.4,
+                "feedback": "Set a verifiable checkpoint that puts control back in the buyer's hands."
+              }
+            ],
+            "turningPointQuote": "I will send the root-cause audit by 3 PM today and check in Friday.",
+            "nextStepTip": "Close with a short, verifiable checkpoint.",
+            "shareText": "I scored 8.6/10 on XPElevator's Tough Customer Challenge."
+          }
+        }
+        """.data(using: .utf8)!
+
+        transport.nextHandler = { request in
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            return (turn3Json, response)
+        }
+
+        let turn3 = try await client.runSandboxTurn(
+            scenarioId: "angry-churn",
+            message: "I will send the root-cause audit by 3 PM today and check in Friday.",
+            history: openingHistory
+        )
+
+        XCTAssertTrue(turn3.done)
+        XCTAssertEqual(turn3.turn, 3)
+        XCTAssertNotNil(turn3.scorecard)
+        XCTAssertEqual(turn3.scorecard?.overallScore, 8.6)
+        XCTAssertEqual(turn3.scorecard?.criteriaScores.count, 3)
+        XCTAssertEqual(turn3.scorecard?.criteriaScores[0].weight, 35)
+        XCTAssertEqual(
+            turn3.scorecard?.turningPointQuote,
+            "I will send the root-cause audit by 3 PM today and check in Friday."
+        )
+        XCTAssertEqual(turn3.scorecard?.nextStepTip, "Close with a short, verifiable checkpoint.")
+    }
+
+    func testRunSandboxTurnRejectsUntrustedHosts() async {
+        let untrustedURLs = [
+            URL(string: "https://evil.example/api/sandbox")!,
+            URL(string: "http://xpelevator.com/api/sandbox")!,
+            URL(string: "https://xpelevator.workers.dev/api/sandbox")!
+        ]
+
+        for badURL in untrustedURLs {
+            let transport = MockHTTPTransport()
+            let client = XPElevatorApiClient(transport: transport, tokenStore: SpyTokenStore())
+
+            do {
+                _ = try await client.runSandboxTurn(
+                    scenarioId: "angry-churn",
+                    message: "Hello",
+                    history: [],
+                    endpointURL: badURL
+                )
+                XCTFail("Expected untrustedHost error for \(badURL.absoluteString)")
+            } catch let error as XPElevatorApiError {
+                if case .untrustedHost = error {
+                    // Expected
+                } else {
+                    XCTFail("Unexpected XPElevatorApiError: \(error)")
+                }
+            } catch {
+                XCTFail("Unexpected error type: \(error)")
+            }
+
+            XCTAssertTrue(transport.capturedRequests.isEmpty, "Must not perform HTTP call for \(badURL)")
+        }
+    }
+
+    func testThresholdBreathPhaseBoundariesAndProgress() {
+        XCTAssertEqual(ThresholdBreathPhase.phase(at: -1.0), .inhale)
+        XCTAssertEqual(ThresholdBreathPhase.phase(at: 0.0), .inhale)
+        XCTAssertEqual(ThresholdBreathPhase.phase(at: 3.99), .inhale)
+        XCTAssertEqual(ThresholdBreathPhase.phase(at: 4.0), .hold)
+        XCTAssertEqual(ThresholdBreathPhase.phase(at: 5.99), .hold)
+        XCTAssertEqual(ThresholdBreathPhase.phase(at: 6.0), .exhale)
+        XCTAssertEqual(ThresholdBreathPhase.phase(at: 9.99), .exhale)
+        XCTAssertEqual(ThresholdBreathPhase.phase(at: 10.0), .complete)
+        XCTAssertEqual(ThresholdBreathPhase.phase(at: 14.0), .complete)
+
+        XCTAssertEqual(ThresholdBreathPhase.progress(at: -2.0), 0.0, accuracy: 0.0001)
+        XCTAssertEqual(ThresholdBreathPhase.progress(at: 0.0), 0.0, accuracy: 0.0001)
+        XCTAssertEqual(ThresholdBreathPhase.progress(at: 5.0), 0.5, accuracy: 0.0001)
+        XCTAssertEqual(ThresholdBreathPhase.progress(at: 10.0), 1.0, accuracy: 0.0001)
+        XCTAssertEqual(ThresholdBreathPhase.progress(at: 15.0), 1.0, accuracy: 0.0001)
+    }
 }
