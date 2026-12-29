@@ -54,6 +54,7 @@ public final class NativeSpeechSpeaker: NSObject, ObservableObject, AVSpeechSynt
     }
 
     public func bargeInStop() {
+        let wasActive = audioPlayer != nil || synthesizer.isSpeaking || synthesizer.isPaused
         if let player = audioPlayer {
             player.stop()
             audioPlayer = nil
@@ -62,12 +63,16 @@ public final class NativeSpeechSpeaker: NSObject, ObservableObject, AVSpeechSynt
             synthesizer.stopSpeaking(at: .immediate)
         }
         isSpeaking = false
+        if wasActive {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 
     nonisolated public func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
         Task { @MainActor in
             self.audioPlayer = nil
             self.isSpeaking = false
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
     }
 
@@ -77,6 +82,7 @@ public final class NativeSpeechSpeaker: NSObject, ObservableObject, AVSpeechSynt
     ) {
         Task { @MainActor in
             self.isSpeaking = false
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
     }
 
@@ -86,6 +92,7 @@ public final class NativeSpeechSpeaker: NSObject, ObservableObject, AVSpeechSynt
     ) {
         Task { @MainActor in
             self.isSpeaking = false
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
     }
 }
