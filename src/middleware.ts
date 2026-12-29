@@ -36,6 +36,8 @@ const PUBLIC_EXACT_ROUTES = [
   '/',
   '/auth/signin',
   '/auth/signout',
+  '/privacy',
+  '/terms',
   '/practitioner',
   '/sales',
   '/cx',
@@ -50,6 +52,18 @@ const PUBLIC_EXACT_ROUTES = [
   '/api/scenario-packs', // Public starter scenario-library catalog (operator inventory) — hidden-mechanic-safe, no scripts, no tenant data
   '/api/telnyx/webhook', // Has its own signature verification
   '/api/mobile/me', // Enforces Bearer JWT authentication in handler (native mobile clients have no session cookie)
+];
+
+// Explicit allowlist of API routes where native mobile clients authenticate
+// via `Authorization: Bearer <HS256-JWT>` (cryptographically verified + DB-user
+// checked inside `requireAuth(request)`). Never wildcard `/api/*`, so any
+// route outside this list cannot bypass the middleware cookie gate with a
+// forged Bearer header.
+const MOBILE_BEARER_API_ROUTES = [
+  '/api/me',
+  '/api/me/export',
+  '/api/voice/speak',
+  '/api/voice/transcribe',
 ];
 
 // Routes whose SUBPATHS are also public (prefix match).
@@ -99,12 +113,17 @@ export default function middleware(req: NextRequest) {
     return passThrough();
   }
 
-  // Check for session cookie
+  // Check for session cookie (or Bearer JWT header on the explicit 4-route
+  // mobile allowlist, where every handler invokes `requireAuth(request)` to
+  // cryptographically verify `verifyMobileJwt` + active DB user row).
   const sessionToken =
     req.cookies.get('authjs.session-token') ??
     req.cookies.get('__Secure-authjs.session-token');
+  const hasBearerHeader =
+    MOBILE_BEARER_API_ROUTES.includes(pathname) &&
+    /^Bearer\s+\S+/i.test(req.headers.get('authorization') ?? '');
 
-  if (!sessionToken) {
+  if (!sessionToken && !hasBearerHeader) {
     // For API routes, return 401 JSON
     if (pathname.startsWith('/api/')) {
       // Structured security-observability signal (R-112) — the id ties this

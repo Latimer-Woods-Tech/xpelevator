@@ -23,6 +23,7 @@ import { NextResponse } from 'next/server';
 import { sql } from '@/lib/db';
 import { requireAuth, AuthError } from '@/lib/auth-api';
 import { toSelfContext, type RawOrgRow } from '@/lib/self-context';
+import { deleteOwnAccount } from '@/lib/account-deletion';
 import { errorFields, log, requestIdFrom } from '@/lib/log';
 
 export async function GET(request: Request) {
@@ -62,6 +63,42 @@ export async function GET(request: Request) {
     return NextResponse.json(
       { error: 'Failed to load self context' },
       { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: Request) {
+  const requestId = requestIdFrom(request.headers);
+  try {
+    const { session } = await requireAuth(request);
+    const user = session.user;
+    const receipt = await deleteOwnAccount({
+      userId: user.id,
+      dbUserId: user.dbUserId ?? null,
+      email: user.email ?? null,
+      orgId: user.orgId ?? null,
+    });
+    log('info', 'me.self_deleted', {
+      requestId,
+      deletedSessions: receipt.deletedSessions,
+      deletedCertificates: receipt.deletedCertificates,
+      deletedUserRow: receipt.deletedUserRow,
+    });
+    return NextResponse.json(
+      { deleted: true, ...receipt },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
+  } catch (error) {
+    if (error instanceof AuthError) {
+      return NextResponse.json(
+        { error: error.message },
+        { status: error.status, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+    log('error', 'me.delete_failed', { requestId, ...errorFields(error) });
+    return NextResponse.json(
+      { error: 'Failed to delete account' },
+      { status: 500, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 }
