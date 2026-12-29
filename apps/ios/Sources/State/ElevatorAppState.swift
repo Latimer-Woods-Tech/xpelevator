@@ -143,6 +143,21 @@ public final class ElevatorAppState: ObservableObject {
         hapticTicker.playFloorTick()
     }
 
+    public func deleteAccount() async {
+        isLoading = true
+        errorBanner = nil
+        defer { isLoading = false }
+
+        do {
+            try await apiClient.deleteAccount()
+            signOut()
+        } catch let apiError as XPElevatorApiError {
+            handleApiError(apiError)
+        } catch {
+            errorBanner = "Could not delete your account right now. Please try again."
+        }
+    }
+
     private func handleApiError(_ error: XPElevatorApiError) {
         switch error {
         case .unauthorized(let reason):

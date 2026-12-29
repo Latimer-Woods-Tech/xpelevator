@@ -3,6 +3,7 @@ import SwiftUI
 public struct ProfileFloorView: View {
     @ObservedObject var appState: ElevatorAppState
     @State private var activeSheetURL: IdentifiableURL?
+    @State private var showDeleteConfirm = false
 
     public init(appState: ElevatorAppState) {
         self.appState = appState
@@ -74,6 +75,34 @@ public struct ProfileFloorView: View {
                 )
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
+
+            Button(role: .destructive) {
+                showDeleteConfirm = true
+            } label: {
+                HStack {
+                    Image(systemName: "trash.fill")
+                    Text(appState.isLoading ? "Deleting Account…" : "Delete Account & Data")
+                        .fontWeight(.semibold)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 13)
+                .background(Color.red.opacity(0.12))
+                .foregroundColor(XPElevatorTheme.alertCoral)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(XPElevatorTheme.alertCoral.opacity(0.35), lineWidth: 1)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            .disabled(appState.isLoading)
+        }
+        .alert("Delete Account & Practice Data?", isPresented: $showDeleteConfirm) {
+            Button("Cancel", role: .cancel) {}
+            Button("Permanently Delete", role: .destructive) {
+                Task { await appState.deleteAccount() }
+            }
+        } message: {
+            Text("This permanently erases your XPElevator profile, simulation sessions, transcripts, scores, and readiness certificates. This cannot be undone.")
         }
         .sheet(item: $activeSheetURL) { item in
             SafariWebView(url: item.url)
