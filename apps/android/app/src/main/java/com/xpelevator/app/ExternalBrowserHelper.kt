@@ -5,10 +5,37 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import java.net.URI
+import java.net.URLDecoder
 
 object ExternalBrowserHelper {
-    const val SIGN_IN_URL = "https://xpelevator.com/auth/signin"
+    const val SIGN_IN_URL = "https://xpelevator.com/login?mobile=1"
     const val SIMULATE_URL = "https://xpelevator.com/simulate"
+    const val PRIVACY_URL = "https://xpelevator.com/privacy"
+    const val TERMS_URL = "https://xpelevator.com/terms"
+    const val ACCOUNT_URL = "https://xpelevator.com/account"
+
+    fun extractCallbackToken(rawUri: String?): String? {
+        val input = rawUri?.trim().orEmpty()
+        if (input.isEmpty()) return null
+        val parsed = try {
+            URI(input)
+        } catch (_: Exception) {
+            return null
+        }
+        if (!"xpelevator".equals(parsed.scheme, ignoreCase = true)) return null
+        if (!"auth".equals(parsed.host, ignoreCase = true)) return null
+
+        val query = parsed.rawQuery ?: parsed.rawFragment ?: return null
+        for (pair in query.split("&")) {
+            val parts = pair.split("=", limit = 2)
+            if (parts.size == 2 && parts[0] == "token") {
+                val decoded = URLDecoder.decode(parts[1], Charsets.UTF_8.name()).trim()
+                if (decoded.isNotEmpty()) return decoded
+            }
+        }
+        return null
+    }
 
     fun selectExternalBrowserPackage(
         candidatePackages: List<String>,

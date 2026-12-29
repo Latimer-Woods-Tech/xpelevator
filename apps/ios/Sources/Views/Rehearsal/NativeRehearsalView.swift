@@ -3,6 +3,7 @@ import SwiftUI
 public struct NativeRehearsalView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var speaker = NativeSpeechSpeaker()
+    @StateObject private var recorder = NativeAudioRecorder()
 
     private let apiClient: XPElevatorApiClient
 
@@ -37,7 +38,7 @@ public struct NativeRehearsalView: View {
                         onComplete: {
                             isShowingBreath = false
                             if voiceEnabled {
-                                speaker.speak(selectedScenario.openingLine)
+                                Task { await speakCustomerLine(selectedScenario.openingLine) }
                             }
                         }
                     )
@@ -55,6 +56,7 @@ public struct NativeRehearsalView: View {
         }
         .onDisappear {
             speaker.bargeInStop()
+            recorder.cancelRecording()
         }
         .onChange(of: draftMessage) { newValue in
             if !newValue.isEmpty && speaker.isSpeaking {
@@ -331,7 +333,28 @@ public struct NativeRehearsalView: View {
 
     private var composerBar: some View {
         HStack(alignment: .bottom, spacing: 10) {
-            TextField("Type your response…", text: $draftMessage, axis: .vertical)
+            Button {
+                Task { await togglePushToTalk() }
+            } label: {
+                Image(systemName: recorder.isRecording ? "stop.fill" : "mic.fill")
+                    .font(.system(size: 16, weight: .bold))
+                    .frame(width: 42, height: 42)
+                    .background(
+                        recorder.isRecording
+                            ? AnyShapeStyle(XPElevatorTheme.alertCoral)
+                            : AnyShapeStyle(XPElevatorTheme.cardSurface)
+                    )
+                    .foregroundColor(recorder.isRecording ? XPElevatorTheme.deepIndigo : XPElevatorTheme.electricCyan)
+                    .overlay(
+                        Circle()
+                            .stroke(XPElevatorTheme.borderIndigo, lineWidth: 1)
+                    )
+                    .clipShape(Circle())
+            }
+            .disabled(isSending || scorecard != nil)
+            .accessibilityLabel(recorder.isRecording ? "Stop recording and send" : "Speak response")
+
+            TextField("Speak or type your response…", text: $draftMessage, axis: .vertical)
                 .lineLimit(1...4)
                 .font(.subheadline)
                 .padding(.horizontal, 14)
@@ -521,7 +544,59 @@ public struct NativeRehearsalView: View {
         scorecard = nil
         errorMessage = nil
         if !showBreath && voiceEnabled {
-            speaker.speak(selectedScenario.openingLine)
+            Task { await speakCustomerLine(selectedScenario.openingLine) }
+        }
+    }
+
+    private var inferredPersona: String {
+        switch selectedScenario.id {
+        case "angry-churn":
+            return "angry"
+        case "price-shock", "skeptical-client":
+            return "skeptical"
+        default:
+            return "default"
+        }
+    }
+
+    @MainActor
+    private func speakCustomerLine(_ text: String) async {
+        guard voiceEnabled else { return }
+        if let mp3 = try? await apiClient.synthesizeSpeech(text: text, persona: inferredPersona) {
+            speaker.playNeuralAudioOrFallback(data: mp3, fallbackText: text)
+        } else {
+            speaker.speak(text)
+        }
+    }
+
+    @MainActor
+    private func togglePushToTalk() async {
+        if recorder.isRecording {
+            guard let audioData = recorder.stopAndConsumeAudio(), !audioData.isEmpty else {
+                return
+            }
+            isSending = true
+            errorMessage = nil
+            do {
+                let transcript = try await apiClient.transcribeAudio(audioData: audioData, mimeType: "audio/mp4")
+                isSending = false
+                if !transcript.isEmpty {
+                    draftMessage = transcript
+                    await sendCurrentDraft()
+                } else {
+                    errorMessage = "No speech detected. Try speaking closer to the microphone."
+                }
+            } catch {
+                isSending = false
+                errorMessage = "Voice transcription requires a signed-in Voice seat. You can still type your reply below."
+            }
+        } else {
+            speaker.bargeInStop()
+            errorMessage = nil
+            let started = await recorder.startRecording()
+            if !started {
+                errorMessage = "Microphone permission is off. Enable microphone access in Settings or type your reply."
+            }
         }
     }
 
@@ -553,7 +628,7 @@ public struct NativeRehearsalView: View {
             if let card = response.scorecard {
                 scorecard = card
             } else if voiceEnabled {
-                speaker.speak(response.reply)
+                await speakCustomerLine(response.reply)
             }
         } catch let apiError as XPElevatorApiError {
             messages = historySnapshot

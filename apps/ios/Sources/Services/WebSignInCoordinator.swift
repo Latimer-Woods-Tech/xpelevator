@@ -4,7 +4,7 @@ import SwiftUI
 import UIKit
 
 public enum XPElevatorLinks {
-    public static let loginURL = URL(string: "https://xpelevator.com/login")!
+    public static let loginURL = URL(string: "https://xpelevator.com/login?mobile=1")!
     public static let privacyURL = URL(string: "https://xpelevator.com/privacy")!
     public static let termsURL = URL(string: "https://xpelevator.com/terms")!
     public static let accountURL = URL(string: "https://xpelevator.com/account")!
