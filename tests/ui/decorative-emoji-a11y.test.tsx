@@ -194,27 +194,22 @@ describe('VoiceChatInterface — decorative voice glyphs', () => {
     };
   }
 
-  it('hides the header microphone glyph while keeping the scenario name reachable', async () => {
-    // Unsupported mode needs no Web Speech fakes; the header renders regardless.
-    render(<VoiceChatInterface {...baseProps()} />);
-    // Proof-of-rejection: pre-slice this glyph had no aria-hidden, so a screen
-    // reader read "microphone Angry caller".
-    const glyph = screen.getByText('🎙️');
-    expect(glyph).toHaveAttribute('aria-hidden', 'true');
+  it('hides the header microphone SVG icon while keeping the scenario name reachable', async () => {
+    const { container } = render(<VoiceChatInterface {...baseProps()} />);
+    const header = container.querySelector('header');
+    expect(header).not.toBeNull();
+    const headerSvg = header!.querySelector('svg');
+    expect(headerSvg).not.toBeNull();
+    expect(headerSvg).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByRole('heading', { name: 'Angry caller' })).toBeInTheDocument();
   });
 
-  it('names the push-to-talk control from its aria-label, not its glyph', async () => {
+  it('names the push-to-talk control from its aria-label, not its icon', async () => {
     installVoiceSupport();
     render(<VoiceChatInterface {...baseProps()} />);
-    // The mic button's accessible name comes from aria-label; the idle glyph is
-    // hidden so it is never doubled into the name. There are two 🎙️ on screen
-    // (header + mic) — both must be hidden from AT.
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: /Hold to speak/i })).toBeInTheDocument()
-    );
-    for (const glyph of screen.getAllByText('🎙️')) {
-      expect(glyph).toHaveAttribute('aria-hidden', 'true');
-    }
+    const mic = await screen.findByRole('button', { name: /Hold to speak/i });
+    const micSvg = mic.querySelector('svg');
+    expect(micSvg).not.toBeNull();
+    expect(micSvg).toHaveAttribute('aria-hidden', 'true');
   });
 });

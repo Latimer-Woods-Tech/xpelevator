@@ -580,12 +580,22 @@ export default function VoiceChatInterface({
             <div className="mt-2 flex items-center gap-2">
               <button
                 type="button"
+                aria-expanded={showCaptions}
                 onClick={() => setShowCaptions((prev) => !prev)}
                 className="text-[11px] text-slate-400 hover:text-slate-200 px-2.5 py-1 rounded-full bg-white/5 border border-white/10 transition-colors"
               >
                 {showCaptions ? 'Hide captions' : 'Show captions'}
               </button>
             </div>
+          </div>
+        )}
+
+        {error && (
+          <div
+            role="alert"
+            className="mx-auto mb-3 max-w-3xl w-[calc(100%-2rem)] text-center text-rose-300 text-xs py-2 bg-rose-950/40 border border-rose-500/30 rounded-lg px-4"
+          >
+            {error}
           </div>
         )}
 
@@ -611,12 +621,6 @@ export default function VoiceChatInterface({
                     <p className="text-slate-100 text-sm whitespace-pre-wrap">{streamingText}</p>
                     <span className="inline-block w-1 h-4 bg-amber-300 animate-pulse ml-0.5" />
                   </div>
-                </div>
-              )}
-
-              {error && (
-                <div className="text-center text-rose-300 text-xs py-2 bg-rose-950/40 border border-rose-500/30 rounded-lg px-4">
-                  {error}
                 </div>
               )}
 
