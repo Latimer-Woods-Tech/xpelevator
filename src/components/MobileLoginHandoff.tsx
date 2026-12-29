@@ -6,19 +6,24 @@ import Link from 'next/link';
 interface MobileLoginHandoffProps {
   token: string;
   userEmail: string | null;
+  autoLaunch?: boolean;
 }
 
-export function MobileLoginHandoff({ token, userEmail }: MobileLoginHandoffProps) {
+export function MobileLoginHandoff({
+  token,
+  userEmail,
+  autoLaunch = false,
+}: MobileLoginHandoffProps) {
   const [copied, setCopied] = useState(false);
   const deepLink = `xpelevator://auth?token=${encodeURIComponent(token)}`;
 
   useEffect(() => {
-    // Attempt automatic callback handoff for ASWebAuthenticationSession / Android intent
+    if (!autoLaunch) return;
     const timer = setTimeout(() => {
       window.location.href = deepLink;
     }, 250);
     return () => clearTimeout(timer);
-  }, [deepLink]);
+  }, [autoLaunch, deepLink]);
 
   async function handleCopy() {
     try {

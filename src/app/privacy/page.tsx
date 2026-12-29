@@ -124,7 +124,10 @@ export default function PrivacyPolicyPage() {
                     xpelevator.com/account
                   </Link>
                   . Deletion immediately and permanently removes your user profile,
-                  practice sessions, turn messages, scores, and readiness certificates.
+                  practice sessions, turn messages, scores, and readiness certificates
+                  (anonymized security and billing audit-trail entries without personal
+                  content are retained solely for fraud prevention and accounting
+                  compliance).
                 </li>
               </ul>
             </section>

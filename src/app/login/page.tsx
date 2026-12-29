@@ -8,10 +8,20 @@ import { MobileLoginHandoff } from '@/components/MobileLoginHandoff';
 
 export const dynamic = 'force-dynamic';
 
-export default async function MobileLoginBridgePage() {
+export default async function MobileLoginBridgePage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ mobile?: string }>;
+}) {
+  const resolvedParams = searchParams ? await searchParams : {};
+  const isMobileFlow = resolvedParams?.mobile === '1';
   const session = await auth();
   if (!session?.user?.id) {
-    redirect('/auth/signin?callbackUrl=%2Flogin');
+    redirect(
+      isMobileFlow
+        ? '/auth/signin?callbackUrl=%2Flogin%3Fmobile%3D1'
+        : '/auth/signin?callbackUrl=%2Flogin'
+    );
   }
 
   let dbUserId: string | undefined;
@@ -37,6 +47,7 @@ export default async function MobileLoginBridgePage() {
           <MobileLoginHandoff
             token={token}
             userEmail={session.user.email ?? null}
+            autoLaunch={isMobileFlow}
           />
         </Container>
       </main>

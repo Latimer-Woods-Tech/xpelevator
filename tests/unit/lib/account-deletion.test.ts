@@ -33,15 +33,21 @@ describe('Self-service account deletion & Mobile Bearer API auth (Law 1)', () =>
     );
   });
 
-  it('middleware serves /privacy and /terms publicly, blocks anon /api/me, and passes Bearer header to route verification', () => {
+  it('middleware serves /privacy and /terms publicly, blocks anon /api/me, scopes Bearer passthrough strictly to allowlisted mobile routes, and blocks Bearer on non-allowlisted routes', () => {
     expect(middleware(new NextRequest('http://localhost/privacy')).status).toBe(200);
     expect(middleware(new NextRequest('http://localhost/terms')).status).toBe(200);
     expect(middleware(new NextRequest('http://localhost/api/me')).status).toBe(401);
 
-    const bearerReq = new NextRequest('http://localhost/api/voice/speak', {
+    const bearerVoice = new NextRequest('http://localhost/api/voice/speak', {
       headers: { Authorization: 'Bearer some.jwt.token' },
     });
-    expect(middleware(bearerReq).status).toBe(200);
+    expect(middleware(bearerVoice).status).toBe(200);
+
+    // Non-allowlisted routes reject Bearer headers without a session cookie at middleware
+    const bearerOrgs = new NextRequest('http://localhost/api/orgs', {
+      headers: { Authorization: 'Bearer some.jwt.token' },
+    });
+    expect(middleware(bearerOrgs).status).toBe(401);
   });
 
   it('requireAuth accepts a valid mobile Bearer JWT and rejects once the DB user row is deleted', async () => {

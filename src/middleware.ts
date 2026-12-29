@@ -54,6 +54,18 @@ const PUBLIC_EXACT_ROUTES = [
   '/api/mobile/me', // Enforces Bearer JWT authentication in handler (native mobile clients have no session cookie)
 ];
 
+// Explicit allowlist of API routes where native mobile clients authenticate
+// via `Authorization: Bearer <HS256-JWT>` (cryptographically verified + DB-user
+// checked inside `requireAuth(request)`). Never wildcard `/api/*`, so any
+// route outside this list cannot bypass the middleware cookie gate with a
+// forged Bearer header.
+const MOBILE_BEARER_API_ROUTES = [
+  '/api/me',
+  '/api/me/export',
+  '/api/voice/speak',
+  '/api/voice/transcribe',
+];
+
 // Routes whose SUBPATHS are also public (prefix match).
 //   - /api/auth      — NextAuth serves many paths under /api/auth/*
 //   - /api/branding  — public brand-safe fields (name/logo/colors, no tenant data)
@@ -101,12 +113,14 @@ export default function middleware(req: NextRequest) {
     return passThrough();
   }
 
-  // Check for session cookie (or Bearer JWT header on API routes, verified cryptographically by requireAuth)
+  // Check for session cookie (or Bearer JWT header on the explicit 4-route
+  // mobile allowlist, where every handler invokes `requireAuth(request)` to
+  // cryptographically verify `verifyMobileJwt` + active DB user row).
   const sessionToken =
     req.cookies.get('authjs.session-token') ??
     req.cookies.get('__Secure-authjs.session-token');
   const hasBearerHeader =
-    pathname.startsWith('/api/') &&
+    MOBILE_BEARER_API_ROUTES.includes(pathname) &&
     /^Bearer\s+\S+/i.test(req.headers.get('authorization') ?? '');
 
   if (!sessionToken && !hasBearerHeader) {
