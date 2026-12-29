@@ -174,6 +174,7 @@ private fun NativeRehearsalRoomView(
         instance
     }
     var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var activeTtsFile by remember { mutableStateOf<File?>(null) }
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var recordingFile by remember { mutableStateOf<File?>(null) }
     var isRecording by remember { mutableStateOf(false) }
@@ -182,8 +183,12 @@ private fun NativeRehearsalRoomView(
         try {
             mediaPlayer?.stop()
         } catch (_: Exception) {}
-        mediaPlayer?.release()
+        try {
+            mediaPlayer?.release()
+        } catch (_: Exception) {}
         mediaPlayer = null
+        activeTtsFile?.delete()
+        activeTtsFile = null
         tts?.stop()
     }
 
@@ -258,20 +263,26 @@ private fun NativeRehearsalRoomView(
         if (mp3 != null && mp3.isNotEmpty()) {
             stopAllVoice()
             val tempMp3 = File(context.cacheDir, "xp-tts-${System.currentTimeMillis()}.mp3")
+            var mp: MediaPlayer? = null
             try {
                 tempMp3.writeBytes(mp3)
-                val mp = MediaPlayer()
+                activeTtsFile = tempMp3
+                mp = MediaPlayer()
                 mp.setDataSource(tempMp3.absolutePath)
                 mp.setOnCompletionListener {
-                    mp.release()
+                    try { mp.release() } catch (_: Exception) {}
+                    if (mediaPlayer === mp) mediaPlayer = null
                     tempMp3.delete()
+                    if (activeTtsFile == tempMp3) activeTtsFile = null
                 }
                 mp.prepare()
                 mp.start()
                 mediaPlayer = mp
                 return@LaunchedEffect
             } catch (_: Exception) {
+                try { mp?.release() } catch (_: Exception) {}
                 tempMp3.delete()
+                if (activeTtsFile == tempMp3) activeTtsFile = null
             }
         }
         if (ttsReady) {

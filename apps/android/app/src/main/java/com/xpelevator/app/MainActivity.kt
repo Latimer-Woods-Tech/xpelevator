@@ -17,7 +17,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        consumeCallbackIntent(intent)
+        if (savedInstanceState == null) {
+            consumeCallbackIntent(intent)
+        }
 
         setContent {
             XPElevatorTheme {
@@ -46,9 +48,10 @@ class MainActivity : ComponentActivity() {
         consumeCallbackIntent(intent)
     }
 
-    private fun consumeCallbackIntent(intent: Intent?) {
-        val token = ExternalBrowserHelper.extractCallbackToken(intent?.dataString)
+    private fun consumeCallbackIntent(incoming: Intent?) {
+        val token = ExternalBrowserHelper.extractCallbackToken(incoming?.dataString)
         if (!token.isNullOrBlank()) {
+            setIntent(Intent())
             vm.signInWithToken(token)
         }
     }

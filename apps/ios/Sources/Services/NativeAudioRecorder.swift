@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import Foundation
 
 @MainActor
@@ -54,6 +55,7 @@ public final class NativeAudioRecorder: NSObject, ObservableObject {
         rec.stop()
         recorder = nil
         isRecording = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         defer { cleanupTempFile() }
         return try? Data(contentsOf: url)
     }
@@ -62,6 +64,7 @@ public final class NativeAudioRecorder: NSObject, ObservableObject {
         recorder?.stop()
         recorder = nil
         isRecording = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         cleanupTempFile()
     }
 

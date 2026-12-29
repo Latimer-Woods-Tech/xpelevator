@@ -47,7 +47,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
         LSRequiresIPhoneOS: true
-        NSMicrophoneUsageDescription: "XPElevator uses your microphone only while you hold the push-to-talk button to practice spoken customer responses. Raw audio is transcribed in memory and never stored."
+        NSMicrophoneUsageDescription: "XPElevator uses your microphone only when you tap the microphone button to practice spoken customer responses. Audio is sent over encrypted HTTPS for real-time speech transcription and is never stored at rest."
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UILaunchScreen:
