@@ -74,9 +74,9 @@ export async function POST(request: Request) {
     const userId = session.user.id;
     const orgId = session.user.orgId ?? null;
     const userRole = session.user.role as string | undefined;
-    const isAdmin = userRole === 'ADMIN' || userRole === 'PLATFORM_ADMIN';
+    const isPlatformAdmin = userRole === 'PLATFORM_ADMIN';
 
-    if (orgId && !isAdmin) {
+    if (orgId && !isPlatformAdmin) {
       const orgRows = await sql`
         SELECT plan FROM organizations WHERE id = ${orgId} LIMIT 1
       `;

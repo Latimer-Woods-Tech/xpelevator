@@ -102,11 +102,19 @@ describe('POST /api/voice/transcribe', () => {
     expect(res.status).toBe(401);
   });
 
-  it('returns 403 MODALITY_LOCKED for FREE org trainees', async () => {
+  it('returns 403 MODALITY_LOCKED for FREE org trainees and org ADMINs', async () => {
     sqlMock.mockResolvedValue([{ plan: 'FREE' }]);
     const res = await POST(audioReq(VALID_WEBM));
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({
+      error: 'Voice mode requires a Voice or Phone seat plan',
+      code: 'MODALITY_LOCKED',
+    });
+
+    asUser('admin-1', 'org-1', 'ADMIN');
+    const adminRes = await POST(audioReq(VALID_WEBM));
+    expect(adminRes.status).toBe(403);
+    expect(await adminRes.json()).toEqual({
       error: 'Voice mode requires a Voice or Phone seat plan',
       code: 'MODALITY_LOCKED',
     });

@@ -104,9 +104,18 @@ describe('POST /api/voice/speak', () => {
     });
   });
 
-  it('allows ADMIN users even when org plan is FREE', async () => {
+  it('returns 403 MODALITY_LOCKED for org ADMIN on FREE plan, while allowing PLATFORM_ADMIN', async () => {
     asUser('admin-1', 'org-1', 'ADMIN');
     sqlMock.mockResolvedValue([{ plan: 'FREE' }]);
+    const blocked = await POST(postReq({ text: 'Hello there' }));
+    expect(blocked.status).toBe(403);
+    expect(await blocked.json()).toEqual({
+      error: 'Voice mode requires a Voice or Phone seat plan',
+      code: 'MODALITY_LOCKED',
+    });
+
+    sqlMock.mockClear();
+    asUser('plat-1', 'org-1', 'PLATFORM_ADMIN');
     const audioStream = new ReadableStream({
       start(controller) {
         controller.enqueue(new Uint8Array([0x49, 0x44, 0x33]));
