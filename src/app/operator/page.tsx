@@ -46,8 +46,36 @@ interface ClientOrg {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 text-white">
-      <div className="max-w-4xl mx-auto px-6 py-12">
+    <div className="min-h-screen app-gradient text-white">
+      <div className="max-w-4xl mx-auto px-6 py-10">
+        <nav
+          aria-label="Workspace sections"
+          className="mb-8 flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/10 bg-black/30 p-1.5"
+        >
+          {[
+            { href: '/admin', label: 'Scenarios & Rubrics' },
+            { href: '/analytics', label: 'Team Analytics' },
+            { href: '/operator', label: 'Reseller & Branding' },
+            { href: '/library', label: 'Scenario Library' },
+            { href: '/pricing', label: 'Plans' },
+          ].map((item) => {
+            const active = item.href === '/operator';
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? 'page' : undefined}
+                className={`rounded-xl px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                  active
+                    ? 'bg-amber-300/15 border border-amber-300/40 text-amber-200'
+                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
         <div className="flex items-center justify-between mb-8">
           <h1 className="text-2xl font-bold">
             Operator <span className="text-blue-400">workspace</span>

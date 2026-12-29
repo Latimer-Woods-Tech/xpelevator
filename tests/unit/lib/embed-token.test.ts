@@ -150,6 +150,13 @@ describe('findEmbedScenario', () => {
 
     const bySlugTitle = findEmbedScenario('the-invoice-doubled-this-month');
     expect(bySlugTitle?.scenario.key).toBe('surprise-invoice');
+
+    // Public homepage sandbox slugs
+    for (const sbId of ['angry-churn', 'price-shock', 'skeptical-client']) {
+      const sb = findEmbedScenario(sbId);
+      expect(sb).not.toBeNull();
+      expect(sb?.id).toBe(sbId);
+    }
   });
 
   it('returns null for unknown scenario identifiers', () => {

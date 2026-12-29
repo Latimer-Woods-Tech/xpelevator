@@ -30,7 +30,16 @@ export async function POST(request: Request) {
     const userRole = session.user.role as string | undefined;
     const isPlatformAdmin = userRole === 'PLATFORM_ADMIN';
 
-    if (orgId && !isPlatformAdmin) {
+    if (!isPlatformAdmin) {
+      if (!orgId) {
+        return jsonResponse(
+          {
+            error: 'Voice mode requires a Voice or Phone seat plan',
+            code: 'MODALITY_LOCKED',
+          },
+          403
+        );
+      }
       const orgRows = await sql`
         SELECT plan FROM organizations WHERE id = ${orgId} LIMIT 1
       `;
@@ -100,7 +109,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const url = `https://api.elevenlabs.io/v1/text-to-speech/${resolved.voiceId}/stream?optimize_streaming_latency=4&output_format=mp3_44100_128`;
+    const url = `https://api.elevenlabs.io/v1/text-to-speech/${resolved.voiceId}/stream?optimize_streaming_latency=4&output_format=mp3_44100_128&enable_logging=false`;
 
     let upstream: Response;
     try {

@@ -14,7 +14,7 @@ import {
 const NO_STORE_HEADERS = { 'Cache-Control': 'no-store, private' } as const;
 const DEEPGRAM_TIMEOUT_MS = 12_000;
 const DEEPGRAM_LISTEN_URL =
-  'https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true&punctuate=true&language=en';
+  'https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true&punctuate=true&filler_words=true&mip_opt_out=true&language=en';
 
 function jsonResponse(body: Record<string, unknown>, status: number) {
   return NextResponse.json(body, { status, headers: NO_STORE_HEADERS });
@@ -76,7 +76,16 @@ export async function POST(request: Request) {
     const userRole = session.user.role as string | undefined;
     const isPlatformAdmin = userRole === 'PLATFORM_ADMIN';
 
-    if (orgId && !isPlatformAdmin) {
+    if (!isPlatformAdmin) {
+      if (!orgId) {
+        return jsonResponse(
+          {
+            error: 'Voice mode requires a Voice or Phone seat plan',
+            code: 'MODALITY_LOCKED',
+          },
+          403
+        );
+      }
       const orgRows = await sql`
         SELECT plan FROM organizations WHERE id = ${orgId} LIMIT 1
       `;

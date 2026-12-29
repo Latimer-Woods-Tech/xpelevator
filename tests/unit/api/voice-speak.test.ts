@@ -93,7 +93,7 @@ describe('POST /api/voice/speak', () => {
     expect(res.headers.get('Cache-Control')).toBe('no-store, private');
   });
 
-  it('returns 403 MODALITY_LOCKED for FREE org trainees', async () => {
+  it('returns 403 MODALITY_LOCKED for FREE org trainees and orgId=null non-platform-admins', async () => {
     sqlMock.mockResolvedValue([{ plan: 'FREE' }]);
     const res = await POST(postReq({ text: 'Hello' }));
     expect(res.status).toBe(403);
@@ -102,6 +102,12 @@ describe('POST /api/voice/speak', () => {
       error: 'Voice mode requires a Voice or Phone seat plan',
       code: 'MODALITY_LOCKED',
     });
+
+    sqlMock.mockClear();
+    asUser('solo-free', null, 'MEMBER');
+    const nullOrgRes = await POST(postReq({ text: 'Hello' }));
+    expect(nullOrgRes.status).toBe(403);
+    expect(sqlMock).not.toHaveBeenCalled();
   });
 
   it('returns 403 MODALITY_LOCKED for org ADMIN on FREE plan, while allowing PLATFORM_ADMIN', async () => {
@@ -184,7 +190,7 @@ describe('POST /api/voice/speak', () => {
 
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe(
-      'https://api.elevenlabs.io/v1/text-to-speech/pNInz6obpgDQGcFmaJgB/stream?optimize_streaming_latency=4&output_format=mp3_44100_128'
+      'https://api.elevenlabs.io/v1/text-to-speech/pNInz6obpgDQGcFmaJgB/stream?optimize_streaming_latency=4&output_format=mp3_44100_128&enable_logging=false'
     );
     expect(init.redirect).toBe('error');
     expect((init.headers as Record<string, string>)['xi-api-key']).toBe('el-secret-test-key');
