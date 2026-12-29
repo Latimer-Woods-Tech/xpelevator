@@ -36,6 +36,8 @@ const PUBLIC_EXACT_ROUTES = [
   '/',
   '/auth/signin',
   '/auth/signout',
+  '/privacy',
+  '/terms',
   '/practitioner',
   '/sales',
   '/cx',
@@ -99,12 +101,15 @@ export default function middleware(req: NextRequest) {
     return passThrough();
   }
 
-  // Check for session cookie
+  // Check for session cookie (or Bearer JWT header on API routes, verified cryptographically by requireAuth)
   const sessionToken =
     req.cookies.get('authjs.session-token') ??
     req.cookies.get('__Secure-authjs.session-token');
+  const hasBearerHeader =
+    pathname.startsWith('/api/') &&
+    /^Bearer\s+\S+/i.test(req.headers.get('authorization') ?? '');
 
-  if (!sessionToken) {
+  if (!sessionToken && !hasBearerHeader) {
     // For API routes, return 401 JSON
     if (pathname.startsWith('/api/')) {
       // Structured security-observability signal (R-112) — the id ties this
