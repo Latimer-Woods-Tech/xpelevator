@@ -3,6 +3,7 @@ import SwiftUI
 public struct LobbyFloorView: View {
     @ObservedObject var appState: ElevatorAppState
     @State private var simulatorSheetURL: IdentifiableURL?
+    @State private var isShowingNativeRehearsal = false
 
     public init(appState: ElevatorAppState) {
         self.appState = appState
@@ -16,6 +17,9 @@ public struct LobbyFloorView: View {
             floorHeroCard(progress: progress, level: xp?.level ?? progress.floorNumber, totalXp: xp?.totalXp ?? 0)
             metricsGrid(xp: xp)
             launchPracticeCard
+        }
+        .fullScreenCover(isPresented: $isShowingNativeRehearsal) {
+            NativeRehearsalView()
         }
         .sheet(item: $simulatorSheetURL) { item in
             SafariWebView(url: item.url)
@@ -128,18 +132,16 @@ public struct LobbyFloorView: View {
                 .tracking(1.5)
                 .foregroundColor(XPElevatorTheme.electricViolet)
 
-            Text("Step into a live customer simulation on the web console to earn 100 base XP plus score bonuses on completion.")
+            Text("Run a 3-turn native customer drill right here with haptic breath pacing and instant rubric scoring, or open the full web console.")
                 .font(.footnote)
                 .foregroundColor(XPElevatorTheme.textSecondary)
 
             Button {
-                if let url = URL(string: "https://xpelevator.com/simulate") {
-                    simulatorSheetURL = IdentifiableURL(url: url)
-                }
+                isShowingNativeRehearsal = true
             } label: {
                 HStack {
                     Image(systemName: "waveform.path.ecg")
-                    Text("Launch Customer Simulator")
+                    Text("Start Native 60s Drill")
                         .fontWeight(.semibold)
                 }
                 .frame(maxWidth: .infinity)
@@ -147,6 +149,28 @@ public struct LobbyFloorView: View {
                 .background(XPElevatorTheme.ascentGradient)
                 .foregroundColor(XPElevatorTheme.deepIndigo)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+
+            Button {
+                if let url = URL(string: "https://xpelevator.com/simulate") {
+                    simulatorSheetURL = IdentifiableURL(url: url)
+                }
+            } label: {
+                HStack {
+                    Image(systemName: "safari")
+                    Text("Open Full Web Console")
+                        .fontWeight(.semibold)
+                }
+                .font(.footnote)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 11)
+                .background(XPElevatorTheme.cardSurface)
+                .foregroundColor(XPElevatorTheme.textPrimary)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(XPElevatorTheme.borderIndigo, lineWidth: 1)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
         }
         .padding(18)
