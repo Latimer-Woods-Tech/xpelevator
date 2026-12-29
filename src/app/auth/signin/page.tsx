@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { signIn } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState, useEffect, useRef, Suspense } from 'react';
@@ -29,8 +30,14 @@ function SignInForm() {
   const verifiedRef = useRef(false);
 
   // Load operator branding if visiting via `?org=<slug>` or an operator subdomain.
+  // Skip `/api/branding/by-host` on default apex hosts (e.g. xpelevator.com) to
+  // avoid an expected 404 console/network error on every sign-in visit.
   useEffect(() => {
     let cancelled = false;
+    const host = typeof window !== 'undefined' ? window.location.hostname.toLowerCase() : '';
+    const isProductionApex = host === 'xpelevator.com' || host === 'www.xpelevator.com';
+    if (!orgSlug && isProductionApex) return;
+
     const url = orgSlug
       ? `/api/branding/${encodeURIComponent(orgSlug)}`
       : '/api/branding/by-host';
@@ -142,16 +149,18 @@ function SignInForm() {
             />
           ) : null}
           <h1 className="text-4xl font-bold mb-2">
-            {branding?.displayName ? (
-              <span>{branding.displayName}</span>
-            ) : (
-              <>
-                XP
-                <span className="text-blue-400" style={accent ? { color: accent } : undefined}>
-                  Elevator
-                </span>
-              </>
-            )}
+            <Link href="/" className="hover:opacity-90 transition-opacity">
+              {branding?.displayName ? (
+                <span>{branding.displayName}</span>
+              ) : (
+                <>
+                  XP
+                  <span className="text-blue-400" style={accent ? { color: accent } : undefined}>
+                    Elevator
+                  </span>
+                </>
+              )}
+            </Link>
           </h1>
           <p className="text-slate-400 text-sm">
             {intentParam === 'operator'

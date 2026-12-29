@@ -263,6 +263,8 @@ export function EmbedPracticeWidget({ scenarioId }: EmbedPracticeWidgetProps) {
           >
             <div className="flex items-end gap-2">
               <textarea
+                id="embed-reply-input"
+                name="reply"
                 ref={inputRef}
                 value={input}
                 onChange={(e) => setInput(e.target.value.slice(0, MAX_CHARS))}
@@ -282,8 +284,8 @@ export function EmbedPracticeWidget({ scenarioId }: EmbedPracticeWidgetProps) {
               </button>
             </div>
             <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
-              <span>Press Enter to send</span>
-              <span>
+              <span className="hidden sm:inline">Press Enter to send</span>
+              <span className="ml-auto">
                 {input.length}/{MAX_CHARS}
               </span>
             </div>
