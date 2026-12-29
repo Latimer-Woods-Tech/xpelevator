@@ -421,6 +421,16 @@ jobs:
                 | sed $'1s/^\xEF\xBB\xBF//' | tr -d '\r\n')" || telnyx_wh=""
           call_bridge_sec="$(gcloud secrets versions access latest --secret=XPELEVATOR_CALL_TO_DRILL_SECRET --project="$proj" --quiet 2>/dev/null \
                 | sed $'1s/^\xEF\xBB\xBF//' | tr -d '\r\n')" || call_bridge_sec=""
+          elevenlabs_api="$(gcloud secrets versions access latest --secret=ELEVENLABS_API_KEY --project="$proj" --quiet 2>/dev/null \
+                | sed $'1s/^\xEF\xBB\xBF//' | tr -d '\r\n')" || elevenlabs_api=""
+          deepgram_api="$(gcloud secrets versions access latest --secret=FACTORY_DEEPGRAM_API --project="$proj" --quiet 2>/dev/null \
+                | sed $'1s/^\xEF\xBB\xBF//' | tr -d '\r\n')" || deepgram_api=""
+          elevenlabs_voice_default="$(gcloud secrets versions access latest --secret=ELEVENLABS_VOICE_DEFAULT --project="$proj" --quiet 2>/dev/null \
+                | sed $'1s/^\xEF\xBB\xBF//' | tr -d '\r\n')" || elevenlabs_voice_default=""
+          elevenlabs_voice_cypher="$(gcloud secrets versions access latest --secret=ELEVENLABS_VOICE_CYPHER --project="$proj" --quiet 2>/dev/null \
+                | sed $'1s/^\xEF\xBB\xBF//' | tr -d '\r\n')" || elevenlabs_voice_cypher=""
+          elevenlabs_voice_prime_self="$(gcloud secrets versions access latest --secret=ELEVENLABS_VOICE_PRIME_SELF --project="$proj" --quiet 2>/dev/null \
+                | sed $'1s/^\xEF\xBB\xBF//' | tr -d '\r\n')" || elevenlabs_voice_prime_self=""
           [ -n "$db" ]   && echo "::add-mask::$db"
           [ -n "$groq" ] && echo "::add-mask::$groq"
           [ -n "$auth" ] && echo "::add-mask::$auth"
@@ -437,6 +447,11 @@ jobs:
           [ -n "$google_sec" ] && echo "::add-mask::$google_sec"
           [ -n "$telnyx_wh" ] && echo "::add-mask::$telnyx_wh"
           [ -n "$call_bridge_sec" ] && echo "::add-mask::$call_bridge_sec"
+          [ -n "$elevenlabs_api" ] && echo "::add-mask::$elevenlabs_api"
+          [ -n "$deepgram_api" ] && echo "::add-mask::$deepgram_api"
+          [ -n "$elevenlabs_voice_default" ] && echo "::add-mask::$elevenlabs_voice_default"
+          [ -n "$elevenlabs_voice_cypher" ] && echo "::add-mask::$elevenlabs_voice_cypher"
+          [ -n "$elevenlabs_voice_prime_self" ] && echo "::add-mask::$elevenlabs_voice_prime_self"
           # --- Neon SELECT 1 (read-only) — export DATABASE_URL ONLY on PASS ---
           if [ -z "$db" ]; then
             echo "⚠️  XPELEVATOR_CONNECTION_STRING absent in SM — keeping GitHub-secret DATABASE_URL"
@@ -595,6 +610,46 @@ jobs:
           else
             echo "ℹ️  XPELEVATOR_CALL_TO_DRILL_SECRET absent in SM — call-to-drill webhook stays fail-closed (non-fatal)"
           fi
+          elevenlabs_api_pass=ABSENT
+          if [ -n "$elevenlabs_api" ]; then
+            elevenlabs_api_pass=PASS
+            echo "ELEVENLABS_API_KEY=$elevenlabs_api" >> "$GITHUB_ENV"
+            echo "✅ SM ELEVENLABS_API_KEY present (${#elevenlabs_api} chars) → (ELEVENLABS_API_KEY ← GCP SM)"
+          else
+            echo "ℹ️  ELEVENLABS_API_KEY absent in SM — neural voice falls back to Web Speech (non-fatal)"
+          fi
+          deepgram_api_pass=ABSENT
+          if [ -n "$deepgram_api" ]; then
+            deepgram_api_pass=PASS
+            echo "DEEPGRAM_API_KEY=$deepgram_api" >> "$GITHUB_ENV"
+            echo "✅ SM FACTORY_DEEPGRAM_API present (${#deepgram_api} chars) → (DEEPGRAM_API_KEY ← GCP SM)"
+          else
+            echo "ℹ️  FACTORY_DEEPGRAM_API absent in SM — neural transcription falls back to Web Speech (non-fatal)"
+          fi
+          elevenlabs_voice_default_pass=ABSENT
+          if [ -n "$elevenlabs_voice_default" ]; then
+            elevenlabs_voice_default_pass=PASS
+            echo "ELEVENLABS_VOICE_DEFAULT=$elevenlabs_voice_default" >> "$GITHUB_ENV"
+            echo "✅ SM ELEVENLABS_VOICE_DEFAULT present (${#elevenlabs_voice_default} chars) → (ELEVENLABS_VOICE_DEFAULT ← GCP SM)"
+          else
+            echo "ℹ️  ELEVENLABS_VOICE_DEFAULT absent in SM — using built-in default voice (non-fatal)"
+          fi
+          elevenlabs_voice_cypher_pass=ABSENT
+          if [ -n "$elevenlabs_voice_cypher" ]; then
+            elevenlabs_voice_cypher_pass=PASS
+            echo "ELEVENLABS_VOICE_CYPHER=$elevenlabs_voice_cypher" >> "$GITHUB_ENV"
+            echo "✅ SM ELEVENLABS_VOICE_CYPHER present (${#elevenlabs_voice_cypher} chars) → (ELEVENLABS_VOICE_CYPHER ← GCP SM)"
+          else
+            echo "ℹ️  ELEVENLABS_VOICE_CYPHER absent in SM — using built-in angry voice (non-fatal)"
+          fi
+          elevenlabs_voice_prime_self_pass=ABSENT
+          if [ -n "$elevenlabs_voice_prime_self" ]; then
+            elevenlabs_voice_prime_self_pass=PASS
+            echo "ELEVENLABS_VOICE_PRIME_SELF=$elevenlabs_voice_prime_self" >> "$GITHUB_ENV"
+            echo "✅ SM ELEVENLABS_VOICE_PRIME_SELF present (${#elevenlabs_voice_prime_self} chars) → (ELEVENLABS_VOICE_PRIME_SELF ← GCP SM)"
+          else
+            echo "ℹ️  ELEVENLABS_VOICE_PRIME_SELF absent in SM — using built-in warm voice (non-fatal)"
+          fi
           # --- job-summary evidence table (source actually used) ---
           src_db="GitHub secret (fallback)";   [ "$db_pass" = "PASS" ]   && src_db="GCP SM"
           src_groq="GitHub secret (fallback)"; [ "$groq_pass" = "PASS" ] && src_groq="GCP SM"
@@ -620,8 +675,13 @@ jobs:
             echo "| XPELEVATOR_GOOGLE_CLIENT_SECRET | non-empty, non-gating | $google_sec_pass | $([ "$google_sec_pass" = "PASS" ] && echo 'GCP SM' || echo '— (unset)') |"
             echo "| XPELEVATOR_TELNYX_WEBHOOK_URL | non-empty, non-gating | $telnyx_wh_pass | $([ "$telnyx_wh_pass" = "PASS" ] && echo 'GCP SM' || echo '— (unset)') |"
             echo "| XPELEVATOR_CALL_TO_DRILL_SECRET | non-empty, non-gating | $call_bridge_pass | $([ "$call_bridge_pass" = "PASS" ] && echo 'GCP SM' || echo '— (webhook fail-closed)') |"
+            echo "| ELEVENLABS_API_KEY | non-empty, non-gating | $elevenlabs_api_pass | $([ "$elevenlabs_api_pass" = "PASS" ] && echo 'GCP SM' || echo '— (web-speech fallback)') |"
+            echo "| FACTORY_DEEPGRAM_API | non-empty, non-gating | $deepgram_api_pass | $([ "$deepgram_api_pass" = "PASS" ] && echo 'GCP SM' || echo '— (web-speech fallback)') |"
+            echo "| ELEVENLABS_VOICE_DEFAULT | non-empty, non-gating | $elevenlabs_voice_default_pass | $([ "$elevenlabs_voice_default_pass" = "PASS" ] && echo 'GCP SM' || echo '— (built-in default)') |"
+            echo "| ELEVENLABS_VOICE_CYPHER | non-empty, non-gating | $elevenlabs_voice_cypher_pass | $([ "$elevenlabs_voice_cypher_pass" = "PASS" ] && echo 'GCP SM' || echo '— (built-in default)') |"
+            echo "| ELEVENLABS_VOICE_PRIME_SELF | non-empty, non-gating | $elevenlabs_voice_prime_self_pass | $([ "$elevenlabs_voice_prime_self_pass" = "PASS" ] && echo 'GCP SM' || echo '— (built-in default)') |"
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "CUTOVER RESULT: DATABASE_URL=$db_pass ($src_db) GROQ=$groq_pass ($src_groq) AUTH_SECRET=$auth_pass ($src_auth) SENTRY_DSN=$sentry_pass POSTHOG_KEY=$posthog_pass TELNYX_PUBLIC_KEY=$telnyx_pub_pass TELNYX_API_KEY=$telnyx_api_pass RESEND_API_KEY=$resend_pass CF_AI_GATEWAY_URL=$cf_ai_gw_pass TELNYX_CONNECTION_ID=$telnyx_conn_pass STRIPE_SECRET_KEY=$stripe_sk_pass STRIPE_WEBHOOK_SECRET=$stripe_wh_pass AUTH_GOOGLE_ID=$google_id_pass AUTH_GOOGLE_SECRET=$google_sec_pass TELNYX_WEBHOOK_URL=$telnyx_wh_pass CALL_TO_DRILL_WEBHOOK_SECRET=$call_bridge_pass"
+          echo "CUTOVER RESULT: DATABASE_URL=$db_pass ($src_db) GROQ=$groq_pass ($src_groq) AUTH_SECRET=$auth_pass ($src_auth) SENTRY_DSN=$sentry_pass POSTHOG_KEY=$posthog_pass TELNYX_PUBLIC_KEY=$telnyx_pub_pass TELNYX_API_KEY=$telnyx_api_pass RESEND_API_KEY=$resend_pass CF_AI_GATEWAY_URL=$cf_ai_gw_pass TELNYX_CONNECTION_ID=$telnyx_conn_pass STRIPE_SECRET_KEY=$stripe_sk_pass STRIPE_WEBHOOK_SECRET=$stripe_wh_pass AUTH_GOOGLE_ID=$google_id_pass AUTH_GOOGLE_SECRET=$google_sec_pass TELNYX_WEBHOOK_URL=$telnyx_wh_pass CALL_TO_DRILL_WEBHOOK_SECRET=$call_bridge_pass ELEVENLABS_API_KEY=$elevenlabs_api_pass DEEPGRAM_API_KEY=$deepgram_api_pass ELEVENLABS_VOICE_DEFAULT=$elevenlabs_voice_default_pass ELEVENLABS_VOICE_CYPHER=$elevenlabs_voice_cypher_pass ELEVENLABS_VOICE_PRIME_SELF=$elevenlabs_voice_prime_self_pass"
           # Fail-capable (non-blocking) unless ALL THREE SM copies validated: keeps
           # proof-of-rejection honest — a stale/absent SM value yields a red step AND falls back.
           [ "$db_pass" = "PASS" ] && [ "$groq_pass" = "PASS" ] && [ "$auth_pass" = "PASS" ]
@@ -764,6 +824,36 @@ jobs:
             echo "✅ CALL_TO_DRILL_WEBHOOK_SECRET set on Pages production"
           else
             echo "ℹ️  CALL_TO_DRILL_WEBHOOK_SECRET unset — skipping"
+          fi
+          if [ -n "${ELEVENLABS_API_KEY:-}" ]; then
+            printf '%s' "$ELEVENLABS_API_KEY" | npx wrangler pages secret put ELEVENLABS_API_KEY --project-name="$CF_PROJECT"
+            echo "✅ ELEVENLABS_API_KEY set on Pages production"
+          else
+            echo "ℹ️  ELEVENLABS_API_KEY unset — skipping"
+          fi
+          if [ -n "${DEEPGRAM_API_KEY:-}" ]; then
+            printf '%s' "$DEEPGRAM_API_KEY" | npx wrangler pages secret put DEEPGRAM_API_KEY --project-name="$CF_PROJECT"
+            echo "✅ DEEPGRAM_API_KEY set on Pages production"
+          else
+            echo "ℹ️  DEEPGRAM_API_KEY unset — skipping"
+          fi
+          if [ -n "${ELEVENLABS_VOICE_DEFAULT:-}" ]; then
+            printf '%s' "$ELEVENLABS_VOICE_DEFAULT" | npx wrangler pages secret put ELEVENLABS_VOICE_DEFAULT --project-name="$CF_PROJECT"
+            echo "✅ ELEVENLABS_VOICE_DEFAULT set on Pages production"
+          else
+            echo "ℹ️  ELEVENLABS_VOICE_DEFAULT unset — skipping"
+          fi
+          if [ -n "${ELEVENLABS_VOICE_CYPHER:-}" ]; then
+            printf '%s' "$ELEVENLABS_VOICE_CYPHER" | npx wrangler pages secret put ELEVENLABS_VOICE_CYPHER --project-name="$CF_PROJECT"
+            echo "✅ ELEVENLABS_VOICE_CYPHER set on Pages production"
+          else
+            echo "ℹ️  ELEVENLABS_VOICE_CYPHER unset — skipping"
+          fi
+          if [ -n "${ELEVENLABS_VOICE_PRIME_SELF:-}" ]; then
+            printf '%s' "$ELEVENLABS_VOICE_PRIME_SELF" | npx wrangler pages secret put ELEVENLABS_VOICE_PRIME_SELF --project-name="$CF_PROJECT"
+            echo "✅ ELEVENLABS_VOICE_PRIME_SELF set on Pages production"
+          else
+            echo "ℹ️  ELEVENLABS_VOICE_PRIME_SELF unset — skipping"
           fi
 
       - name: Set Pages PREVIEW-environment secrets (Pages REST API)
