@@ -274,3 +274,74 @@ describe('VoiceChatInterface — end session', () => {
     expect(screen.getByRole('button', { name: 'End Session' })).toBeDisabled();
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+describe('VoiceChatInterface — full-duplex barge-in', () => {
+  it('allows mic press during ai-speaking to cancel TTS, call interruptStream, show indicator, and start recognition', async () => {
+    const synth = installVoiceSupport();
+    const interruptStream = vi.fn();
+    const sendMessage = vi.fn().mockResolvedValue(undefined);
+    render(
+      <VoiceChatInterface
+        {...baseProps({
+          speechChunks: ['Let me explain everything in great detail.'],
+          interruptStream,
+          sendMessage,
+        })}
+      />
+    );
+
+    await waitFor(() => expect(synth.speak).toHaveBeenCalledTimes(1));
+    expect(micButton()).not.toBeDisabled();
+
+    // Press mic while customer is still speaking
+    await act(async () => {
+      fireEvent.mouseDown(micButton());
+    });
+
+    expect(synth.cancel).toHaveBeenCalled();
+    expect(interruptStream).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/You jumped in — listening…/i)).toBeInTheDocument();
+
+    const rec = FakeRecognition.instances.at(-1)!;
+    expect(rec.start).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      rec.finalize('Actually I already checked that');
+    });
+    expect(sendMessage).toHaveBeenCalledWith('Actually I already checked that');
+  });
+
+  it('triggers barge-in via global Spacebar during ai-speaking and processing', async () => {
+    const synth = installVoiceSupport();
+    const interruptStream = vi.fn();
+    render(
+      <VoiceChatInterface
+        {...baseProps({
+          sending: true,
+          interruptStream,
+        })}
+      />
+    );
+
+    // Phase is 'processing' while sending is true
+    await waitFor(() =>
+      expect(screen.getByText(/Sending your response/i)).toBeInTheDocument()
+    );
+    expect(micButton()).not.toBeDisabled();
+
+    await act(async () => {
+      fireEvent.keyDown(window, { key: ' ', code: 'Space' });
+    });
+
+    expect(synth.cancel).toHaveBeenCalled();
+    expect(interruptStream).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/You jumped in — listening…/i)).toBeInTheDocument();
+
+    const rec = FakeRecognition.instances.at(-1)!;
+    await act(async () => {
+      fireEvent.keyUp(window, { key: ' ', code: 'Space' });
+    });
+    expect(rec.stop).toHaveBeenCalledTimes(1);
+  });
+});

@@ -280,17 +280,20 @@ describe('NextAuth credentials provider', () => {
       (process.env as Record<string, string>).NODE_ENV = 'production';
       delete process.env.AUTH_CREDENTIALS_ENABLED;
       const closed = await loadProviders();
-      expect(closed.credentialsMock).not.toHaveBeenCalled();
-      expect(closed.capturedProviders).toHaveLength(0);
+      // In production without AUTH_CREDENTIALS_ENABLED=true, only the signed
+      // `magic-link` Credentials provider is registered — the passwordless dev
+      // Credentials provider (no id) is excluded.
+      const closedIds = closed.capturedProviders.map((p) => (p as { id?: string })?.id);
+      expect(closedIds).toEqual(['magic-link']);
 
       process.env.AUTH_CREDENTIALS_ENABLED = 'true';
       const opted = await loadProviders();
-      expect(opted.credentialsMock).toHaveBeenCalled();
+      expect(opted.capturedProviders).toHaveLength(2);
 
       (process.env as Record<string, string>).NODE_ENV = 'test';
       delete process.env.AUTH_CREDENTIALS_ENABLED;
       const dev = await loadProviders();
-      expect(dev.credentialsMock).toHaveBeenCalled();
+      expect(dev.capturedProviders).toHaveLength(2);
     } finally {
       (process.env as Record<string, string>).NODE_ENV = 'test';
       delete process.env.AUTH_CREDENTIALS_ENABLED;

@@ -2,25 +2,19 @@
  * Auth.js (NextAuth v5) configuration.
  *
  * Providers:
- *   - GitHub OAuth  (set AUTH_GITHUB_ID + AUTH_GITHUB_SECRET in .env)
- *   - Credentials   (username-only, for local dev / demo use)
+ *   - Google OAuth      (set AUTH_GOOGLE_ID + AUTH_GOOGLE_SECRET in .env)
+ *   - GitHub OAuth      (set AUTH_GITHUB_ID + AUTH_GITHUB_SECRET in .env)
+ *   - Email Magic Link  (always enabled — HMAC-SHA256 signed 15-min token)
+ *   - Credentials       (dev/demo only unless AUTH_CREDENTIALS_ENABLED=true)
  *
  * Session strategy: JWT (no DB needed for session storage)
- *
- * Setup:
- *   1. Generate a secret:  openssl rand -base64 32
- *   2. Add to .env:
- *        AUTH_SECRET="<generated>"
- *        AUTH_GITHUB_ID="<your GitHub OAuth app ID>"
- *        AUTH_GITHUB_SECRET="<your GitHub OAuth app secret>"
- *   3. In your GitHub OAuth app, set the callback URL to:
- *        http://localhost:3000/api/auth/callback/github  (dev)
- *        https://<your-domain>/api/auth/callback/github (prod)
  */
 import NextAuth, { type DefaultSession } from 'next-auth';
+import Google from 'next-auth/providers/google';
 import GitHub from 'next-auth/providers/github';
 import Credentials from 'next-auth/providers/credentials';
 import { sql } from '@/lib/db';
+import { verifyMagicLinkToken } from '@/lib/magic-link';
 
 // Extend the Session type to include the user.id and optional dbUserId fields
 declare module 'next-auth' {
@@ -29,12 +23,104 @@ declare module 'next-auth' {
   }
 }
 
-// Only include GitHub provider when credentials are configured.
+// Only include OAuth providers when credentials are configured.
 // Without this guard, NextAuth v5 throws "server configuration" errors at
-// runtime whenever AUTH_GITHUB_ID / AUTH_GITHUB_SECRET are not set, which
-// breaks /api/auth/session and cascades to all useSession() calls in the UI.
+// runtime whenever client ID / secret are not set, which breaks
+// /api/auth/session and cascades to all useSession() calls in the UI.
+const googleProvider =
+  process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET ? [Google] : [];
+
 const githubProvider =
   process.env.AUTH_GITHUB_ID && process.env.AUTH_GITHUB_SECRET ? [GitHub] : [];
+
+// Email Magic Link provider — always enabled in production and development.
+// Verifies a short-lived HMAC-SHA256 token signed with AUTH_SECRET before
+// loading or creating the user in `users`.
+const magicLinkProvider = Credentials({
+  id: 'magic-link',
+  name: 'Email Magic Link',
+  credentials: {
+    email: { label: 'Email', type: 'email' },
+    token: { label: 'Token', type: 'text' },
+    intent: { label: 'Intent', type: 'text' },
+  },
+  async authorize(credentials) {
+    const email = (credentials?.email as string | undefined)?.trim().toLowerCase();
+    const token = (credentials?.token as string | undefined)?.trim();
+    const intent = (credentials?.intent as string | undefined)?.trim().toLowerCase();
+    const secret = process.env.AUTH_SECRET;
+    if (!email || !token || !secret) return null;
+
+    const verified = await verifyMagicLinkToken(token, secret);
+    if (!verified || verified.email !== email) return null;
+
+    try {
+      const existingUsers = await sql`
+        SELECT id, email, name, role
+        FROM users
+        WHERE email = ${email}
+        LIMIT 1
+      `;
+      if (existingUsers.length > 0) {
+        return {
+          id: existingUsers[0].id as string,
+          email: existingUsers[0].email as string,
+          name: existingUsers[0].name as string | null,
+          role: existingUsers[0].role as string,
+        };
+      }
+
+      const displayName = email.split('@')[0];
+      if (intent === 'operator') {
+        const baseSlug =
+          displayName
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '')
+            .slice(0, 32) || 'workspace';
+        const suffix = crypto.randomUUID().slice(0, 8);
+        const slug = `${baseSlug}-${suffix}`;
+        const orgName = `${displayName}'s Workspace`;
+
+        const createdOrg = await sql`
+          INSERT INTO organizations (id, name, slug, created_at)
+          VALUES (gen_random_uuid(), ${orgName}, ${slug}, NOW())
+          RETURNING id
+        `;
+        const orgId = (createdOrg[0]?.id as string | undefined) ?? null;
+
+        const createdUser = await sql`
+          INSERT INTO users (id, email, name, org_id, role, created_at)
+          VALUES (gen_random_uuid(), ${email}, ${displayName}, ${orgId}, 'ADMIN', NOW())
+          RETURNING id, email, name, role
+        `;
+        if (!createdUser[0]) return null;
+        return {
+          id: createdUser[0].id as string,
+          email: createdUser[0].email as string,
+          name: createdUser[0].name as string | null,
+          role: createdUser[0].role as string,
+        };
+      }
+
+      const createdUser = await sql`
+        INSERT INTO users (id, email, name, role, created_at)
+        VALUES (gen_random_uuid(), ${email}, ${displayName}, 'MEMBER', NOW())
+        RETURNING id, email, name, role
+      `;
+      if (!createdUser[0]) return null;
+      return {
+        id: createdUser[0].id as string,
+        email: createdUser[0].email as string,
+        name: createdUser[0].name as string | null,
+        role: createdUser[0].role as string,
+      };
+    } catch (err) {
+      console.error('[auth] Magic link authorize failed:', err);
+      return null;
+    }
+  },
+});
 
 // The Credentials provider performs NO password verification — it signs in any
 // email that exists (and outside production auto-creates one). That is a
@@ -116,17 +202,26 @@ const credentialsProvider = credentialsEnabled
   : [];
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
-  providers: [...githubProvider, ...credentialsProvider],
+  providers: [
+    ...googleProvider,
+    ...githubProvider,
+    magicLinkProvider,
+    ...credentialsProvider,
+  ],
 
   pages: {
     signIn: '/auth/signin',
   },
 
   callbacks: {
-    // Upsert a DB User row for OAuth sign-ins (Credentials have no email — skip).
+    // Upsert a DB User row for OAuth sign-ins (Credentials & magic-link handle DB upsert in authorize).
     // This populates the users table so dbUserId FK can be set on sessions.
     async signIn({ user, account }) {
-      if (account?.provider !== 'credentials' && user.email) {
+      if (
+        account?.provider !== 'credentials' &&
+        account?.provider !== 'magic-link' &&
+        user.email
+      ) {
         try {
           await sql`
             INSERT INTO users (id, email, name, created_at)

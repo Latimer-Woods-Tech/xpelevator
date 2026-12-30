@@ -1,34 +1,47 @@
 @import "tailwindcss";
 
-/* ── Voice waveform visualizer ───────────────────────────────────────────────
-   Used by VoiceChatInterface: bars animate between 40% and 100% of their base
-   height, with per-bar timing offsets giving a natural LCD-style waveform. */
+/* ── Voice waveform & studio orb animations ────────────────────────────────── */
 @keyframes bar-wave {
   0%   { transform: scaleY(0.35); }
   100% { transform: scaleY(1.0);  }
 }
 
-/* ── Design tokens ───────────────────────────────────────────────────────────
+@keyframes orb-breathe {
+  0%, 100% { transform: scale(1); opacity: 0.78; }
+  50%      { transform: scale(1.05); opacity: 1; }
+}
+
+@keyframes call-pulse {
+  0%   { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.45); }
+  70%  { box-shadow: 0 0 0 14px rgba(34, 197, 94, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+}
+
+/* ── Design tokens ("Midnight Studio") ───────────────────────────────────────
    Brand + surface colors live here as CSS variables so the whole product can be
    re-skinned from one place — and so per-operator white-label theming can
-   override them at runtime (e.g. an inline <style> or data-attribute on <html>)
-   without touching component classes. Everything below is dark-first (the
-   product's committed look); a light override can be layered later.
+   override them at runtime without touching component classes.
 
    White-label: override --brand / --brand-strong / --brand-contrast per org to
    change the accent everywhere. */
 :root {
-  --background: #0a0f1e;      /* app background base (slate-950/blue tint) */
-  --foreground: #f1f5f9;      /* primary text (slate-100) */
+  --background: #07090f;                  /* Obsidian studio canvas */
+  --foreground: #f4f5f7;                  /* Bone ink */
 
-  --surface: rgb(30 41 59 / 0.5);     /* card fill (slate-800/50) */
-  --surface-border: rgb(51 65 85);    /* card border (slate-700) */
+  --surface: rgba(17, 22, 34, 0.72);      /* Smoked studio glass */
+  --surface-border: rgba(255, 255, 255, 0.08);
   --surface-hover-border: var(--brand);
 
-  --brand: #3b82f6;           /* primary accent (blue-500) */
-  --brand-strong: #2563eb;    /* hover/active (blue-600) */
-  --brand-soft: #60a5fa;      /* wordmark accent (blue-400) */
-  --brand-contrast: #ffffff;  /* text on brand */
+  --brand: #3b82f6;                       /* primary accent (white-label overridable) */
+  --brand-strong: #2563eb;                /* hover/active */
+  --brand-soft: #60a5fa;                  /* wordmark accent */
+  --brand-contrast: #ffffff;              /* text on brand */
+
+  /* Midnight Studio craft accents */
+  --studio-tungsten: #e5b567;             /* warm tungsten highlight */
+  --studio-emerald: #22c55e;              /* live / answer call */
+  --studio-amber: #f59e0b;                /* tension: guarded */
+  --studio-crimson: #ef4444;              /* tension: heated / hang up */
 }
 
 @theme inline {
@@ -40,7 +53,6 @@
   --color-brand-contrast: var(--brand-contrast);
   --color-surface: var(--surface);
   --color-surface-border: var(--surface-border);
-  /* Intentionally use the loaded Geist font (previously overridden by Arial). */
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
@@ -48,20 +60,42 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  /* Use the design-token font stack. The old hard-coded Arial here silently
-     overrode the Geist font loaded in layout.tsx — the whole app rendered in
-     Arial. */
   font-family: var(--font-sans);
 }
 
-/* App background gradient — one utility instead of the same three-color
-   gradient hand-copied across ~15 files. Token-driven so a re-skin flows
-   through automatically. */
+/* App background gradient — Obsidian Midnight Studio canvas */
 .app-gradient {
-  background-image: linear-gradient(
-    to bottom right,
-    #0f172a,
-    var(--background),
-    #0f172a
-  );
+  background-color: var(--background);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(229, 181, 103, 0.08), transparent 60%),
+    radial-gradient(ellipse 60% 40% at 80% 100%, rgba(59, 130, 246, 0.07), transparent 60%),
+    linear-gradient(180deg, #0b101d 0%, var(--background) 45%, #07090f 100%);
+}
+
+/* Smoked studio glass surface */
+.studio-glass {
+  background: var(--surface);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--surface-border);
+}
+
+.studio-orb-idle {
+  animation: orb-breathe 3.6s ease-in-out infinite;
+}
+
+.studio-call-pulse {
+  animation: call-pulse 2.2s ease-out infinite;
+}
+
+/* Safe-area bottom padding for notched iOS devices */
+.pb-safe {
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-orb-idle,
+  .studio-call-pulse {
+    animation: none;
+  }
 }

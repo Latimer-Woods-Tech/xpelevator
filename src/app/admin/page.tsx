@@ -5,6 +5,9 @@ import Link from 'next/link';
 import type { Criteria, JobTitle, Scenario, SimulationType } from '@/types';
 import { useToast, useConfirm } from '@/components/ui/feedback';
 import { SkeletonList } from '@/components/ui';
+import { ScenarioCompilerCard } from '@/components/ScenarioCompilerCard';
+import { IntegrationsResellerPanel } from '@/components/IntegrationsResellerPanel';
+import { WorkspaceSubNav } from '@/components/ui/WorkspaceSubNav';
 import type { PackStatus, ScenarioUpgradeItem, UpgradePreviewCounts } from '@/lib/scenario-packs';
 import { upgradeActionLabel, summarizeUpgradeCounts } from '@/lib/scenario-packs';
 
@@ -435,6 +438,12 @@ function ScenariosTab() {
         title="Scenarios"
         description="A scenario is a specific customer situation that employees practise — e.g. 'Angry customer with a late delivery'. Fill in plain-English descriptions below; no coding or JSON required. The simulator uses these details to play a realistic virtual customer."
       />
+      <ScenarioCompilerCard
+        jobs={jobs}
+        selectedJobId={filterJobId}
+        onSaved={refresh}
+      />
+      <IntegrationsResellerPanel />
       <div className="flex items-center justify-between mb-6 gap-4">
         <select
           value={filterJobId}
@@ -1322,11 +1331,15 @@ export default function AdminPage() {
   const [activeTab, setActiveTab] = useState<Tab>('criteria');
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 text-white">
-      <div className="max-w-5xl mx-auto px-6 py-12">
-        <Link href="/" className="text-blue-400 hover:text-blue-300 text-sm mb-8 inline-block">
-          &larr; Back to Home
-        </Link>
+    <div className="min-h-screen app-gradient text-white">
+      <div className="max-w-5xl mx-auto px-6 py-10">
+        <div className="flex items-center justify-between mb-5">
+          <Link href="/" className="text-blue-400 hover:text-blue-300 text-sm inline-block">
+            &larr; Back to Home
+          </Link>
+        </div>
+
+        <WorkspaceSubNav current="/admin" />
 
         <div className="flex items-start justify-between mb-8">
           <h1 className="text-3xl font-bold">Admin Panel</h1>

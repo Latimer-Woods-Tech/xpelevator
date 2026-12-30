@@ -13,11 +13,11 @@
  *
  * This module is deliberately pure data + pure helpers — no Stripe SDK, no DB,
  * no secrets, no network. It is the contract the billing wiring (Stripe
- * test-mode products bound by `stripeLookupKey`), the operator-facing pricing /
- * signup surface, and per-seat modality gating all read from. Wholesale prices
- * are intentionally NOT encoded here: amounts are a founder input and live in
- * Stripe (resolved by lookup key at checkout), so this catalog never hard-codes
- * money.
+ * products bound by `stripeLookupKey`), the operator-facing pricing / signup
+ * surface, and per-seat modality gating all read from. Founder-approved
+ * wholesale rates ($9 / $19 / $39 per seat/month, $0 founding operator
+ * platform fee) are encoded here so the public catalog and pricing page stay
+ * in lock-step.
  */
 
 /**
@@ -43,16 +43,21 @@ export interface SeatTier {
   rank: number;
   /** Practice modalities a trainee on this seat may run (cumulative). */
   modalities: readonly SimulationType[];
+  /** Founder-approved wholesale rate per active seat / month in USD cents. */
+  wholesaleCents: number;
+  /** Included monthly spoken/phone minutes per seat; `null` = unlimited text practice. */
+  monthlyMinuteCap: number | null;
   /**
    * Stable Stripe Price `lookup_key` for the per-seat / month recurring price.
-   * The wholesale amount is set in Stripe (test-mode first) and resolved by
-   * lookup key at checkout — never hard-coded here. Internal wiring detail; not
-   * exposed on the public catalog.
+   * Internal wiring detail; never exposed on the public catalog.
    */
   stripeLookupKey: string;
   /** Billing shape — one seat = one active trainee, billed monthly. */
   billing: { unit: 'seat'; interval: 'month' };
 }
+
+/** Founding operator platform fee in USD cents ($0). */
+export const PLATFORM_FEE_CENTS = 0 as const;
 
 /**
  * Bump when the tier set / modality mapping changes so callers (pricing page
@@ -72,6 +77,8 @@ export const SEAT_TIERS: readonly SeatTier[] = [
       'Text-conversation practice with simulated customers and weighted performance scoring.',
     rank: 1,
     modalities: ['CHAT'],
+    wholesaleCents: 900,
+    monthlyMinuteCap: null,
     stripeLookupKey: 'xpelevator_seat_chat_monthly',
     billing: { unit: 'seat', interval: 'month' },
   },
@@ -82,6 +89,8 @@ export const SEAT_TIERS: readonly SeatTier[] = [
       'Everything in Chat, plus in-browser spoken practice with simulated customers.',
     rank: 2,
     modalities: ['CHAT', 'VOICE'],
+    wholesaleCents: 1900,
+    monthlyMinuteCap: 120,
     stripeLookupKey: 'xpelevator_seat_voice_monthly',
     billing: { unit: 'seat', interval: 'month' },
   },
@@ -92,6 +101,8 @@ export const SEAT_TIERS: readonly SeatTier[] = [
       'Everything in Voice, plus live phone-call practice with simulated customers.',
     rank: 3,
     modalities: ['CHAT', 'VOICE', 'PHONE'],
+    wholesaleCents: 3900,
+    monthlyMinuteCap: 90,
     stripeLookupKey: 'xpelevator_seat_phone_monthly',
     billing: { unit: 'seat', interval: 'month' },
   },
@@ -208,8 +219,9 @@ export function planUnlocksModality(
 /** The public, serialisable catalog shape returned by `GET /api/plans`. */
 export interface PublicPlanCatalog {
   version: number;
-  /** Wholesale amounts are a founder input (set in Stripe); null until priced. */
-  currency: null;
+  currency: 'USD';
+  /** Founding operator platform fee in USD cents ($0). */
+  platformFeeCents: number;
   billing: {
     model: 'seat-based-subscription';
     unit: 'seat';
@@ -222,30 +234,36 @@ export interface PublicPlanCatalog {
     description: string;
     rank: number;
     modalities: readonly SimulationType[];
+    wholesaleCents: number;
+    monthlyMinuteCap: number | null;
   }>;
 }
 
 /**
  * Build the public catalog for the operator-facing pricing / signup surface.
- * Intentionally omits `stripeLookupKey` (internal wiring) and any price
- * (wholesale amounts are a founder input, resolved server-side at checkout).
+ * Intentionally omits `stripeLookupKey` (internal wiring).
  */
 export function getPublicPlanCatalog(): PublicPlanCatalog {
   return {
     version: PLAN_CATALOG_VERSION,
-    currency: null,
+    currency: 'USD',
+    platformFeeCents: PLATFORM_FEE_CENTS,
     billing: {
       model: 'seat-based-subscription',
       unit: 'seat',
       interval: 'month',
       note: 'One seat is one active trainee for one month.',
     },
-    tiers: SEAT_TIERS.map(({ id, name, description, rank, modalities }) => ({
-      id,
-      name,
-      description,
-      rank,
-      modalities,
-    })),
+    tiers: SEAT_TIERS.map(
+      ({ id, name, description, rank, modalities, wholesaleCents, monthlyMinuteCap }) => ({
+        id,
+        name,
+        description,
+        rank,
+        modalities,
+        wholesaleCents,
+        monthlyMinuteCap,
+      })
+    ),
   };
 }

@@ -34,6 +34,10 @@ model Organization {
   brandPrimaryColor String? @map("brand_primary_color")
   brandAccentColor  String? @map("brand_accent_color")
 
+  // Stripe Connect Express reseller account (V2-P1). Nullable until operator onboards.
+  stripeConnectAccountId      String? @map("stripe_connect_account_id")
+  stripeConnectChargesEnabled Boolean @default(false) @map("stripe_connect_charges_enabled")
+
   // Operator→client hierarchy (issue #16, Phase 4). A CLIENT org points at the
   // OPERATOR org that owns it; an OPERATOR org has many client children.
   // onDelete: Restrict matches the DB FK (an operator with live clients cannot
@@ -47,6 +51,7 @@ model Organization {
   scenarios   Scenario[]
   criteria    Criteria[]
   sessions    SimulationSession[]
+  webhooks    WebhookEndpoint[]
 
   @@index([parentOrgId])
   @@map("organizations")
@@ -293,6 +298,71 @@ model AuditLog {
   @@index([orgId, createdAt])
   @@index([action, createdAt])
   @@map("audit_log")
+}
+
+model AuditionCampaign {
+  id         String   @id @default(uuid())
+  orgId      String   @map("org_id")
+  slug       String   @unique
+  title      String
+  roleName   String   @map("role_name")
+  scenarioId String   @map("scenario_id")
+  active     Boolean  @default(true)
+  createdBy  String?  @map("created_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([orgId, createdAt])
+  @@map("audition_campaigns")
+}
+
+model AuditionSubmission {
+  id             String   @id @default(uuid())
+  campaignId     String   @map("campaign_id")
+  orgId          String   @map("org_id")
+  candidateName  String   @map("candidate_name")
+  candidateEmail String   @map("candidate_email")
+  overallScore   Float    @map("overall_score")
+  criteriaJson   Json     @map("criteria_json")
+  transcriptJson Json     @map("transcript_json")
+  turningPoint   String?  @map("turning_point")
+  completedAt    DateTime @default(now()) @map("completed_at")
+
+  @@unique([campaignId, candidateEmail])
+  @@index([campaignId, overallScore])
+  @@index([orgId, completedAt])
+  @@map("audition_submissions")
+}
+
+model ReadinessCertificate {
+  id               String   @id @default(uuid())
+  certCode         String   @unique @map("cert_code")
+  orgId            String   @map("org_id")
+  userId           String   @map("user_id")
+  holderName       String   @map("holder_name")
+  orgDisplayName   String   @map("org_display_name")
+  trackName        String   @map("track_name")
+  avgScore         Float    @map("avg_score")
+  passedSessionIds Json     @map("passed_session_ids")
+  issuedAt         DateTime @default(now()) @map("issued_at")
+
+  @@index([orgId, issuedAt])
+  @@index([userId, issuedAt])
+  @@map("readiness_certificates")
+}
+
+model WebhookEndpoint {
+  id            String       @id @default(uuid())
+  orgId         String       @map("org_id")
+  url           String
+  signingSecret String       @map("signing_secret")
+  events        Json
+  active        Boolean      @default(true)
+  createdAt     DateTime     @default(now()) @map("created_at")
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, active])
+  @@map("webhook_endpoints")
 }
 
 enum SimulationType {

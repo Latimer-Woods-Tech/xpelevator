@@ -173,6 +173,7 @@ export async function* streamResponse(
       messages,
       temperature: 0.75,
       max_tokens: 400,
+      reasoning_effort: 'low',
     }, onUsage)) {
       hasYielded = true;
       yield chunk;
