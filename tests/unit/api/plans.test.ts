@@ -17,7 +17,9 @@ describe('GET /api/plans', () => {
   it('returns 200 with a public, cacheable seat-plan catalog', async () => {
     const res = await GET(req());
     expect(res.status).toBe(200);
-    expect(res.headers.get('Cache-Control')).toContain('max-age=300');
+    expect(res.headers.get('Cache-Control')).toBe(
+      'public, s-maxage=300, stale-while-revalidate=3600'
+    );
 
     const body = await res.json();
     expect(body.billing.model).toBe('seat-based-subscription');
@@ -26,8 +28,20 @@ describe('GET /api/plans', () => {
       'voice',
       'phone',
     ]);
-    // Public payload must not carry pricing or internal wiring.
-    expect(body.currency).toBeNull();
+    // Public payload carries founder-approved wholesale pricing and omits internal wiring.
+    expect(body.currency).toBe('USD');
+    expect(body.platformFeeCents).toBe(0);
+    expect(
+      body.tiers.map((t: { id: string; wholesaleCents: number; monthlyMinuteCap: number | null }) => ({
+        id: t.id,
+        wholesaleCents: t.wholesaleCents,
+        monthlyMinuteCap: t.monthlyMinuteCap,
+      }))
+    ).toEqual([
+      { id: 'chat', wholesaleCents: 900, monthlyMinuteCap: null },
+      { id: 'voice', wholesaleCents: 1900, monthlyMinuteCap: 120 },
+      { id: 'phone', wholesaleCents: 3900, monthlyMinuteCap: 90 },
+    ]);
     expect(JSON.stringify(body)).not.toMatch(/stripeLookupKey/);
   });
 });

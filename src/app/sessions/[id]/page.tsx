@@ -4,7 +4,9 @@ import { sql } from '@/lib/db';
 import { auth, signOut } from '@/auth';
 import { PageShell, Container, Badge, ButtonLink } from '@/components/ui';
 import { TopNav } from '@/components/ui/TopNav';
+import { GameTapeReview } from '@/components/GameTapeReview';
 import { scoreTextClass, scoreBarClass } from '@/lib/score-color';
+import { canAccessSession } from '@/lib/session-access';
 
 
 interface Props {
@@ -80,6 +82,27 @@ export default async function SessionDetailPage({ params }: Props) {
 
   const session: any = sessionResult[0];
 
+  const authSession = await auth();
+  const viewer = authSession?.user as
+    | { id?: string; role?: string; orgId?: string | null }
+    | undefined;
+  const isPlatformAdmin = viewer?.role === 'PLATFORM_ADMIN';
+  if (
+    !viewer?.id ||
+    (!isPlatformAdmin &&
+      !canAccessSession(
+        { userId: session.userId, orgId: session.orgId },
+        {
+          id: viewer.id,
+          role: viewer.role === 'ADMIN' ? 'ADMIN' : 'MEMBER',
+          orgId: viewer.orgId ?? null,
+        }
+      ))
+  ) {
+    notFound();
+  }
+  const canSeeRawUserId = isPlatformAdmin || viewer.role === 'ADMIN';
+
   const totalScore = (() => {
     const scores: Array<{ score: number; criteria: { weight: number } }> = session.scores;
     if (scores.length === 0) return null;
@@ -104,7 +127,6 @@ export default async function SessionDetailPage({ params }: Props) {
       month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
     });
 
-  const authSession = await auth();
   async function handleSignOut() {
     'use server';
     await signOut({ redirectTo: '/auth/signin' });
@@ -127,13 +149,14 @@ export default async function SessionDetailPage({ params }: Props) {
           </div>
           <div className="text-slate-400 text-sm">
             {session.jobTitle.name} &middot; {formatTime(session.createdAt)}
-            {session.userId && <span> &middot; {session.userId}</span>}
+            {canSeeRawUserId && session.userId && <span> &middot; {session.userId}</span>}
           </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Transcript */}
+          {/* Game Tape + Transcript */}
           <div className="lg:col-span-2">
+            <GameTapeReview sessionId={session.id} messages={session.messages} />
             <h2 className="text-lg font-semibold mb-4">Transcript</h2>
             {session.messages.length === 0 ? (
               <p className="text-slate-400 text-sm">No messages recorded.</p>

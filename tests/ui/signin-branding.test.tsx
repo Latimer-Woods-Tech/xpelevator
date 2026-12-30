@@ -31,6 +31,7 @@ vi.mock('next-auth/react', () => ({
 let searchParamsValue = new URLSearchParams();
 vi.mock('next/navigation', () => ({
   useSearchParams: () => searchParamsValue,
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }),
 }));
 
 async function renderSignIn() {
@@ -109,9 +110,9 @@ describe('Sign-in shell — branded via ?org=<slug>', () => {
     expect(logo).toHaveAttribute('src', BRANDING.logoUrl);
     expect(logo).toHaveAttribute('alt', 'Acme Training');
 
-    // Primary color is applied to the Continue button.
-    const continueBtn = screen.getByRole('button', { name: /continue$/i });
-    expect(continueBtn.getAttribute('style') ?? '').toContain('aa1122');
+    // Primary color is applied to the primary Email Magic Link submit button.
+    const primaryBtn = screen.getByRole('button', { name: /Email me a sign-in link/i });
+    expect(primaryBtn.getAttribute('style') ?? '').toContain('aa1122');
 
     expect(document.body.textContent).not.toMatch(/\bAI\b/);
   });

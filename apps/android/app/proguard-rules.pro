@@ -1,0 +1,1 @@
+# XPElevator Android ProGuard rules

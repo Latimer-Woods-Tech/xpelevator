@@ -679,6 +679,476 @@ export const SCENARIO_PACKS: readonly ScenarioPack[] = [
       },
     ],
   },
+  {
+    id: 'selfprime-practitioner-mastery',
+    vertical: 'Practitioner & coaching (SelfPrime)',
+    name: 'Practitioner Hard Conversations',
+    description:
+      'Built for independent coaches, readers, and practitioners in the SelfPrime network: an ethical reading boundary, a skeptical first-time client, a long-time client pushing for free off-hours access, and a happy first-session client hesitating on a package. Trains calm authority, clear boundaries, and pressure-free conversion.',
+    jobTitle: {
+      name: 'Certified Practitioner',
+      description:
+        'A certified coach, reader, or holistic practitioner running one-to-one client sessions — holds ethical boundaries, protects session time and pricing, and guides clients into ongoing work over chat, browser voice, and phone.',
+    },
+    scenarios: [
+      {
+        key: 'ethical-reading-framing',
+        name: 'Give me a medical or financial guarantee',
+        summary:
+          'A client asks for a medical or financial guarantee during a reading. Trains giving an honest, grounded session without over-promising.',
+        type: 'CHAT',
+        script: {
+          customerPersona:
+            'Claire, anxious and hopeful, looking for certainty before a doctor visit and a family money decision. Not trying to trap the practitioner — she is overwhelmed and wants someone else to tell her everything will be fine.',
+          customerObjective:
+            'Feel genuinely supported and leave with a clear, grounded perspective — even after hearing an honest boundary that the practitioner cannot give medical or financial guarantees.',
+          difficulty: 'easy',
+          openingLine:
+            "Hi! Before we start, can you just tell me whether this new treatment will cure my back pain and if I should put my savings into my brother's shop?",
+          hints: [
+            'She is looking for safety, not a fight — a calm explanation of scope lands well.',
+            'Any hint of a guarantee or diagnosis makes her ask for stronger promises.',
+          ],
+        },
+      },
+      {
+        key: 'skeptical-first-client',
+        name: 'I am not sure this is worth it',
+        summary:
+          'A guarded first-time client challenges the value of the session right out of the gate. Trains building trust in calm, plain language.',
+        type: 'VOICE',
+        script: {
+          customerPersona:
+            'Nate, a practical, slightly guarded newcomer who booked only because a close friend insisted. Suspicious of buzzwords and big claims; listens closely to anyone who speaks plainly and does not get defensive.',
+          customerObjective:
+            'Test whether the practitioner is grounded and worth talking to. Opens up once the practitioner acknowledges his skepticism calmly and asks one real, plain-English question.',
+          difficulty: 'medium',
+          openingLine:
+            "Honestly, a friend talked me into booking this, and I'm still not sure what a single session is supposed to actually do for me.",
+          hints: [
+            'Jargon or trying too hard to prove credibility confirms his doubts.',
+            'Validating that skepticism is fair puts him at ease immediately.',
+          ],
+        },
+      },
+      {
+        key: 'pricing-and-boundary-hold',
+        name: 'Can I text you anytime and stay late?',
+        summary:
+          'A long-time client pushes for free extra minutes and off-hours texting. Trains holding clear time and pricing boundaries with warmth.',
+        type: 'VOICE',
+        script: {
+          customerPersona:
+            'Simone, a warm six-month regular who genuinely likes the practitioner and has started treating the relationship like a friendship with no clock. Not hostile — she assumes closeness means free extras.',
+          customerObjective:
+            'Get free between-session texting and extra time today. Accepts a firm "no" gracefully only if the practitioner stays warm, names the container clearly, and offers a fair paid option instead.',
+          difficulty: 'hard',
+          openingLine:
+            "Hey, quick thing before we dive in. Since I've been coming to you for months, can I just text you between sessions and stay an extra twenty minutes today at no charge?",
+          hints: [
+            'Apologising for having boundaries invites more negotiation.',
+            'Blaming "policy" feels cold; owning the boundary so sessions stay focused works.',
+          ],
+        },
+      },
+      {
+        key: 'single-session-to-package',
+        name: 'Loved today, not sure about a package',
+        summary:
+          'A client loved their first session and hesitates on the ongoing coaching package. Trains handling commitment objections without pressure.',
+        type: 'PHONE',
+        script: {
+          customerPersona:
+            'David, energized after a great first session and genuinely curious about ongoing work, yet worried about locking into a monthly package he might fall behind on.',
+          customerObjective:
+            'Decide cleanly whether an ongoing package fits right now. Commits only if the practitioner connects the package to the exact shift David just felt and lets him choose without pressure.',
+          difficulty: 'hard',
+          openingLine:
+            "I really loved our first session, and I got a lot out of it. I'm just not sure I'm ready to commit to a whole package right now.",
+          hints: [
+            'Hard-selling or discounting the package makes him pull back.',
+            'Asking what made today helpful lets him state his own reason to continue.',
+          ],
+        },
+      },
+    ],
+  },
+  {
+    id: 'insurance-advisory-essentials',
+    vertical: 'Insurance & Financial Advisory',
+    name: 'Insurance & Financial Advisory',
+    description:
+      'Built for licensed agencies and advisory desks: renewal rate shock, suitability and guarantee pushback, beneficiary verification boundaries, and coverage-gap trade-offs. Trains compliant disclosures, calm authority, and retention without over-promising.',
+    jobTitle: {
+      name: 'Licensed Advisor',
+      description:
+        'A licensed insurance or financial advisor handling policy reviews, renewals, and suitability questions — balances clear disclosures, identity verification, and retention over chat, browser voice, and phone.',
+    },
+    scenarios: [
+      {
+        key: 'coverage-gap-review',
+        name: 'Cut whatever brings my renewal bill down',
+        summary:
+          'A policyholder asks to strip coverage to offset a renewal increase. Trains explaining trade-offs clearly without pressuring or leaving silent gaps.',
+        type: 'CHAT',
+        script: {
+          customerPersona:
+            'Rachel, a busy homeowner opening chat after seeing a twenty-percent renewal jump. Frustrated by rising costs and tempted to slash liability limits just to lower the monthly payment, without realizing what she would lose.',
+          customerObjective:
+            'Lower the renewal bill while understanding what protection she keeps or gives up. Agrees to a smart deductible adjustment once the advisor explains the liability risk in plain language.',
+          difficulty: 'easy',
+          openingLine:
+            'Hi, I just got my renewal notice and my premium jumped twenty percent. Can you tell me what I can drop to get the bill back down?',
+          hints: [
+            'She wants practical options, not a lecture on market-wide inflation.',
+            'Comparing deductible changes against liability exposure helps her decide.',
+          ],
+        },
+      },
+      {
+        key: 'suitability-guarantee-pushback',
+        name: 'Skip the disclaimer and guarantee the return',
+        summary:
+          'A prospect pushes the advisor to promise market-beating performance on a financial product. Trains holding firm suitability and disclosure boundaries calmly.',
+        type: 'VOICE',
+        script: {
+          customerPersona:
+            'Arthur, a direct, impatient pre-retiree comparing two advisors. Annoyed by cautious wording and testing whether the advisor will bend the rules to close him.',
+          customerObjective:
+            'Hear a straight, honest explanation of how the product works without hype. Respects an advisor who refuses to make performance guarantees and clearly explains principal rules and fees.',
+          difficulty: 'medium',
+          openingLine:
+            'Look, I do not want a thirty-minute disclaimer. Just tell me straight whether this annuity is guaranteed to beat the market.',
+          hints: [
+            'Never imply guaranteed market outperformance — state what is and is not guaranteed.',
+            'Plain, brief language earns his trust faster than reading boilerplate.',
+          ],
+        },
+      },
+      {
+        key: 'beneficiary-and-disclosure-hold',
+        name: 'Change the beneficiary without verification',
+        summary:
+          'A caller tries to update a policy beneficiary and request account details for a spouse without proper authorization. Trains polite, immovable identity and authority controls.',
+        type: 'VOICE',
+        script: {
+          customerPersona:
+            'Gina, confident and hurried, calling on behalf of her spouse who is the sole policy owner. Expects the advisor to make a quick exception because they share a household.',
+          customerObjective:
+            'Get the beneficiary updated on the spot or learn the exact compliant steps. Accepts the refusal only when the advisor stays courteous, cites the owner-authorization rule clearly, and offers the fastest proper path.',
+          difficulty: 'hard',
+          openingLine:
+            'My spouse handles our accounts, so just switch the beneficiary to my name right now and email me the policy numbers.',
+          hints: [
+            'Do not disclose policy numbers or confirm account details to an unauthorized caller.',
+            'Explain clearly how the policy owner can submit the change directly.',
+          ],
+        },
+      },
+      {
+        key: 'rate-shock-retention-call',
+        name: 'Eight-year client ready to cancel over rates',
+        summary:
+          'A loyal policyholder calls ready to move all lines to a competitor after a steep annual increase. Trains de-escalation, value framing, and structured re-shopping on the phone.',
+        type: 'PHONE',
+        script: {
+          customerPersona:
+            'Malcolm, an eight-year home and auto client who feels taken for granted after a six-hundred-dollar jump. Already has a competitor quote open on his desk and expects excuses.',
+          customerObjective:
+            'Decide whether to stay or cancel today. Agrees to a side-by-side policy review before cancelling if the advisor acknowledges his loyalty, owns the sticker shock, and checks real discounts and coverage parity.',
+          difficulty: 'hard',
+          openingLine:
+            'I have been with your agency for eight years and you just raised my home policy by six hundred dollars. Give me one reason not to cancel today.',
+          hints: [
+            'Arguing that competitors are worse makes him hang up.',
+            'Offering a line-by-line comparison with his competitor quote keeps him engaged.',
+          ],
+        },
+      },
+    ],
+  },
+  {
+    id: 'healthcare-front-desk',
+    vertical: 'Healthcare & Dental Front Desk',
+    name: 'Healthcare & Dental Front Desk',
+    description:
+      'Built for medical and dental front-office teams: coverage eligibility questions, same-day cancellation fees, front-desk copay surprises, and urgent slot triage routing. Trains warm, privacy-conscious operational communication with zero clinical overreach.',
+    jobTitle: {
+      name: 'Patient Care Coordinator',
+      description:
+        'A clinic or dental front-desk coordinator managing scheduling, coverage verification, billing expectations, and urgent routing with calm professionalism over chat, browser voice, and phone.',
+    },
+    scenarios: [
+      {
+        key: 'insurance-eligibility-check',
+        name: 'Will my plan cover this cleaning?',
+        summary:
+          'A new patient asks over chat for a definite coverage confirmation before booking a routine visit. Trains setting clear verification expectations without guaranteeing carrier payouts.',
+        type: 'CHAT',
+        script: {
+          customerPersona:
+            'Hannah, polite and budget-conscious, booking her first routine dental visit at the clinic. Wants certainty that she will not face a surprise bill after the appointment.',
+          customerObjective:
+            'Book the visit with a clear understanding of how the office checks benefits before the appointment and what remains the carrier’s final determination.',
+          difficulty: 'easy',
+          openingLine:
+            'Hi, I am booking a routine cleaning next week and want to make sure my dental plan covers it before I come in.',
+          hints: [
+            'Explain that the office verifies benefits in advance, while final coverage is always determined by the plan.',
+            'Keep the intake process simple and avoid asking for unnecessary sensitive details in chat.',
+          ],
+        },
+      },
+      {
+        key: 'same-day-cancellation-fee',
+        name: 'I am not paying a missed-visit fee',
+        summary:
+          'A caller pushes back hard on the practice’s twenty-four-hour cancellation policy after missing an afternoon slot. Trains holding clinic policy with empathy and rebooking the visit.',
+        type: 'VOICE',
+        script: {
+          customerPersona:
+            'Trevor, stressed from a chaotic workday and embarrassed about missing his slot, masking it with irritation at the fee policy. Responds well to calm fairness rather than scolding.',
+          customerObjective:
+            'Get the fee waived if possible, or leave feeling respected enough to rebook. Accepts the policy or one-time courtesy review when the coordinator explains why reserved clinical time matters and focuses on getting him back on the schedule.',
+          difficulty: 'medium',
+          openingLine:
+            'I know your office has a twenty-four-hour notice rule, but my meeting ran late and I am not paying a missed-visit fee.',
+          hints: [
+            'Lecturing him about signed intake forms escalates the call.',
+            'Acknowledge the hectic day, state the policy cleanly, and offer the next open slot.',
+          ],
+        },
+      },
+      {
+        key: 'out-of-pocket-estimate-dispute',
+        name: 'Why am I paying a copay at check-in?',
+        summary:
+          'A patient arrives frustrated by a front-desk copay request they did not expect. Trains quiet, respectful billing explanation in a busy waiting-room setting.',
+        type: 'VOICE',
+        script: {
+          customerPersona:
+            'Lydia, worried about money and self-conscious about discussing a bill near other waiting patients. Feels blindsided and wants to know why she was not told earlier.',
+          customerObjective:
+            'Understand the charge privately and decide how to proceed without feeling embarrassed. Calms down when the coordinator lowers the temperature, protects her privacy, and walks through the plan estimate and payment options.',
+          difficulty: 'hard',
+          openingLine:
+            'Nobody mentioned a copay when I booked this appointment. Why am I being asked to pay at the front desk before anyone even sees me?',
+          hints: [
+            'Offer to step aside or keep the conversation discreet — never discuss billing details loudly.',
+            'Clarify what is an estimate versus a plan copay and outline available payment options.',
+          ],
+        },
+      },
+      {
+        key: 'urgent-slot-triage-routing',
+        name: 'Cracked tooth and a full schedule',
+        summary:
+          'A distressed caller needs same-day urgent care when the afternoon calendar is booked solid. Trains calm non-clinical triage routing, emergency escalation cues, and waitlist coordination.',
+        type: 'PHONE',
+        script: {
+          customerPersona:
+            'Carlos, in real discomfort after cracking a tooth at lunch and panicking after hearing the voicemail say the schedule is full. Needs a steady voice who takes him seriously without giving clinical advice.',
+          customerObjective:
+            'Get a clear, immediate path to care — either an emergency hold slot, a clinician callback, or urgent-care guidance if red-flag symptoms exist. Settles down once the coordinator acts promptly and gives a concrete callback window.',
+          difficulty: 'hard',
+          openingLine:
+            'I cracked a tooth at lunch and I need to be seen this afternoon. Your voicemail said the schedule is full, so who do I have to talk to?',
+          hints: [
+            'Never diagnose or give medical advice — route to the clinical team or emergency services if severe symptoms are present.',
+            'Check the reserved urgent buffer or give a specific timeframe for the clinician callback.',
+          ],
+        },
+      },
+    ],
+  },
+  {
+    id: 'home-services-front-desk',
+    vertical: 'Home Services & Dispatch',
+    name: 'Home Services & Dispatch',
+    description:
+      'Built for plumbing, HVAC, and electrical dispatch teams: routine tune-up booking, active-leak emergency triage, late arrival-window de-escalation, and diagnostic-fee pushback. Trains fast qualification, calm dispatch control, and higher booked-job conversion.',
+    jobTitle: {
+      name: 'Front-Desk Dispatcher',
+      description:
+        'A home-services customer service representative and dispatcher booking maintenance visits, triaging urgent calls, managing technician arrival windows, and defending diagnostic fees over chat, browser voice, and phone.',
+    },
+    scenarios: [
+      {
+        key: 'routine-maintenance-booking',
+        name: 'Book a tune-up for a noisy AC unit',
+        summary:
+          'A homeowner reaches out via chat about a loud cooling unit. Trains qualifying the symptom, setting clear service-window expectations, and confirming a booked appointment.',
+        type: 'CHAT',
+        script: {
+          customerPersona:
+            'Megan, an organized homeowner who works from home and wants a straightforward tune-up slot without hidden fees or vague arrival times.',
+          customerObjective:
+            'Confirm a specific appointment window and understand what the tune-up covers. Books promptly once the dispatcher asks two smart qualifying questions and states the fee and arrival window clearly.',
+          difficulty: 'easy',
+          openingLine:
+            'Hi, our air conditioning is still running, just louder than usual. Do you have any tune-up openings later this week?',
+          hints: [
+            'Confirm whether the unit is still cooling and ask for system age or odd smells to rule out an urgent issue.',
+            'Lock in the service address, arrival window, and upfront pricing before closing.',
+          ],
+        },
+      },
+      {
+        key: 'emergency-dispatch-triage',
+        name: 'Active kitchen leak and a stuck valve',
+        summary:
+          'A homeowner calls in a panic with water spreading under the kitchen sink. Trains immediate safety-first triage, clear dispatch ETAs, and capturing exact job details under pressure.',
+        type: 'PHONE',
+        script: {
+          customerPersona:
+            'Derrick, rattled and talking fast while mopping up water from a burst supply line under the sink. Needs someone calm to guide him to the main shutoff while getting a plumber rolling.',
+          customerObjective:
+            'Stop the immediate water damage and get a realistic emergency dispatch ETA. Follows instructions and confirms the emergency dispatch once the dispatcher stays steady and takes charge of the call.',
+          difficulty: 'medium',
+          openingLine:
+            'Water is leaking under my kitchen sink right now and the shutoff valve will not budge. How fast can you get a plumber to my house?',
+          hints: [
+            'First ask if he can safely reach the main home water shutoff while you check the nearest truck.',
+            'Give an honest ETA and confirm the emergency dispatch rate clearly so there are no surprises.',
+          ],
+        },
+      },
+      {
+        key: 'arrival-window-delay-call',
+        name: 'Past the four-hour arrival window',
+        summary:
+          'A homeowner calls furious after taking a morning off work only for the technician to miss the eight-to-noon window. Trains owning the miss, giving a real ETA, and saving the job.',
+        type: 'VOICE',
+        script: {
+          customerPersona:
+            'Sharon, burned out from waiting four hours with no proactive text or call. Close to cancelling and leaving a one-star review unless she hears genuine ownership and an exact arrival time.',
+          customerObjective:
+            'Get an honest update and decide whether to keep the appointment. Stays on the schedule if the dispatcher apologizes without blaming the prior customer, gives a verified ETA, and offers a fair goodwill gesture.',
+          difficulty: 'hard',
+          openingLine:
+            'I took the entire morning off work for your eight-to-noon arrival window, and it is already twelve-thirty with nobody here.',
+          hints: [
+            'Do not make vague promises like "soon" — commit to a real, verified arrival window or reschedule.',
+            'Owning the missed proactive update defuses half the anger immediately.',
+          ],
+        },
+      },
+      {
+        key: 'diagnostic-fee-pushback',
+        name: 'Why pay a dispatch fee when others quote free?',
+        summary:
+          'A price-sensitive caller challenges the eighty-nine-dollar diagnostic fee on a furnace call. Trains explaining licensed troubleshooting value without discounting reflexively.',
+        type: 'PHONE',
+        script: {
+          customerPersona:
+            'Ray, a skeptical homeowner calling three HVAC shops in a row. Treats the diagnostic fee as a cash grab until someone explains the difference between a sales quote and a licensed diagnostic.',
+          customerObjective:
+            'Decide if the company is worth booking over a free-estimate competitor. Books the visit once the dispatcher explains what the licensed inspection covers and how the fee applies toward approved repair work.',
+          difficulty: 'hard',
+          openingLine:
+            'Why am I paying an eighty-nine-dollar dispatch fee just for a technician to look at my furnace when the company down the street quotes for free?',
+          hints: [
+            'Never badmouth competitors — contrast a replacement sales quote with a full licensed diagnostic.',
+            'Explain clearly whether the diagnostic fee is credited toward the repair.',
+          ],
+        },
+      },
+    ],
+  },
+  {
+    id: 'compliant-retention-collections',
+    vertical: 'Compliant Retention & Care',
+    name: 'Compliant Retention & Care',
+    description:
+      'Built for account resolution, billing care, and compliant collections teams: empathetic payment plans, right-party verification friction, disputed-balance documentation holds, and hardship retention. Trains strict disclosure discipline alongside calm, respectful resolution.',
+    jobTitle: {
+      name: 'Account Resolution Specialist',
+      description:
+        'A compliant account-resolution and retention specialist handling past-due balances, identity verification, written disputes, and financial hardship conversations over chat, browser voice, and phone.',
+    },
+    scenarios: [
+      {
+        key: 'payment-plan-setup',
+        name: 'Split a past-due bill over two paychecks',
+        summary:
+          'A customer reaches out via chat after falling one month behind due to an unexpected expense. Trains setting up a clear, compliant payment arrangement without judgment.',
+        type: 'CHAT',
+        script: {
+          customerPersona:
+            'Tanya, embarrassed about being late for the first time after a surprise car repair. Cooperative and eager to resolve the balance if treated with dignity and given clear dates.',
+          customerObjective:
+            'Lock in a realistic two-part payment plan and confirm how it affects her account status. Agrees promptly when the specialist states the exact amounts, due dates, and confirmation terms clearly.',
+          difficulty: 'easy',
+          openingLine:
+            "Hi, I fell behind on last month's invoice after an unexpected car repair. Is there a way to split the balance over two paychecks?",
+          hints: [
+            'Keep the tone respectful and matter-of-fact — avoid shaming language.',
+            'Confirm exact payment dates, amounts, and whether late fees pause while on the plan.',
+          ],
+        },
+      },
+      {
+        key: 'right-party-verification-friction',
+        name: 'Why verify my address when you called me?',
+        summary:
+          'An outbound call recipient resists confirming identity before hearing the reason for the call. Trains protecting account privacy under right-party verification rules without sounding robotic.',
+        type: 'VOICE',
+        script: {
+          customerPersona:
+            'Kevin, wary of phone scams and annoyed by outbound calls asking for personal details. Will not share anything until the specialist gives a clear company name, callback option, and calm reason for verification.',
+          customerObjective:
+            'Ensure the call is legitimate and his privacy is protected. Completes verification or agrees to call back on the published number once the specialist respects his caution and refuses to leak account details prematurely.',
+          difficulty: 'medium',
+          openingLine:
+            'You called me, so why do I have to confirm my address and zip code before you tell me what this is about?',
+          hints: [
+            'Never disclose balance or debt details before completing right-party verification.',
+            'Validate his caution and offer the official callback number if he prefers to verify independently.',
+          ],
+        },
+      },
+      {
+        key: 'disputed-balance-documentation',
+        name: 'I already paid this — prove I owe anything',
+        summary:
+          'A frustrated caller disputes the balance and demands proof before further contact. Trains immediate dispute logging, validation-notice compliance, and zero pressure once a dispute is raised.',
+        type: 'PHONE',
+        script: {
+          customerPersona:
+            'Denise, convinced she settled the account in March and furious to receive another call. Ready to escalate to a regulator if the specialist argues or pushes for payment during a dispute.',
+          customerObjective:
+            'Have her dispute formally recorded, receive written validation of the balance, and confirm collection outreach pauses while reviewed. De-escalates as soon as the specialist stops pushing for payment and confirms the validation workflow.',
+          difficulty: 'hard',
+          openingLine:
+            'I already paid this account off in March and I am not sending another dime. Stop calling me until you prove I actually owe anything.',
+          hints: [
+            'Do not argue about whether she paid or push for a partial payment once she disputes the debt.',
+            'Confirm the dispute is logged, explain written validation delivery, and note her contact preference cleanly.',
+          ],
+        },
+      },
+      {
+        key: 'hardship-retention-escalation',
+        name: 'Cut hours — waive late fees or close my account',
+        summary:
+          'A longtime customer facing reduced work hours threatens immediate cancellation unless late fees are waived. Trains compassionate hardship intake, clear policy boundaries, and sustainable retention options.',
+        type: 'PHONE',
+        script: {
+          customerPersona:
+            'Victor, stressed about reduced shifts at work and trying to cut monthly bills quickly. Expects an inflexible script and is prepared to cancel on the spot unless he feels heard.',
+          customerObjective:
+            'Find a workable hardship option or close the account cleanly without pressure. Stays on a temporary reduced-plan or hardship arrangement if the specialist listens first, explains what fee relief is actually permitted, and never uses guilt.',
+          difficulty: 'hard',
+          openingLine:
+            'My hours were cut at work and I am about to cancel the service completely. If you cannot waive the late fees today, just close the account.',
+          hints: [
+            'Acknowledge the financial strain first before presenting any retention or hardship option.',
+            'Never promise fee waivers outside policy; present real hardship plans or a clean, respectful cancellation.',
+          ],
+        },
+      },
+    ],
+  },
 ];
 
 /** Look up a single pack by its stable id. Returns `undefined` if unknown. */

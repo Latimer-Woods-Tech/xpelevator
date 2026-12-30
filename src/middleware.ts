@@ -36,20 +36,56 @@ const PUBLIC_EXACT_ROUTES = [
   '/',
   '/auth/signin',
   '/auth/signout',
+  '/privacy',
+  '/terms',
+  '/practitioner',
+  '/sales',
+  '/cx',
+  '/pricing',
+  '/library',
   '/api/health',
+  '/api/sandbox', // Public zero-login 60-second sandbox challenge — rate-limited, no tenant data or scripts
+  '/api/auth/magic-link', // Passwordless sign-in request endpoint
+  '/api/billing/webhook', // External billing webhook (has its own signature verification)
+  '/api/integrations/call-to-drill', // External call-to-drill bridge (enforces HMAC signature or ADMIN session in handler)
   '/api/plans', // Public seat-plan catalog for the operator pricing/signup surface — no secrets, no tenant data
   '/api/scenario-packs', // Public starter scenario-library catalog (operator inventory) — hidden-mechanic-safe, no scripts, no tenant data
   '/api/telnyx/webhook', // Has its own signature verification
+  '/api/mobile/me', // Enforces Bearer JWT authentication in handler (native mobile clients have no session cookie)
+];
+
+// Explicit allowlist of API routes where native mobile clients authenticate
+// via `Authorization: Bearer <HS256-JWT>` (cryptographically verified + DB-user
+// checked inside `requireAuth(request)`). Never wildcard `/api/*`, so any
+// route outside this list cannot bypass the middleware cookie gate with a
+// forged Bearer header.
+const MOBILE_BEARER_API_ROUTES = [
+  '/api/me',
+  '/api/me/export',
+  '/api/voice/speak',
+  '/api/voice/transcribe',
 ];
 
 // Routes whose SUBPATHS are also public (prefix match).
 //   - /api/auth      — NextAuth serves many paths under /api/auth/*
-//   - /api/branding  — the client-facing brand read `/api/branding/[slug]` is
-//     public by design (R-050): it returns ONLY brand-safe fields (name / logo /
-//     colors, no tenant data) so an operator's brand can render on the login
-//     shell before sign-in. It is read-only — there is no write verb under this
-//     prefix (the admin write path is the gated `/api/orgs/[id]/branding`).
-const PUBLIC_PREFIX_ROUTES = ['/api/auth', '/api/branding'];
+//   - /api/branding  — public brand-safe fields (name/logo/colors, no tenant data)
+//   - /api/audition  — public candidate audition intake & 3-turn challenge (rate-limited, no scripts)
+//   - /api/embed     — public embeddable 3-turn practice widget API (rate-limited, no scripts)
+//   - /api/verify    — public read-only readiness certificate badge check (rate-limited, no PII)
+//   - /audition      — public candidate audition page
+//   - /embed         — public embeddable practice widget page
+//   - /verify        — public verifiable readiness certificate badge page
+// Note: `/api/auditions` (plural) and `/api/certificates` remain strictly authenticated!
+const PUBLIC_PREFIX_ROUTES = [
+  '/api/auth',
+  '/api/branding',
+  '/api/audition',
+  '/api/embed',
+  '/api/verify',
+  '/audition',
+  '/embed',
+  '/verify',
+];
 
 export default function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
@@ -77,12 +113,17 @@ export default function middleware(req: NextRequest) {
     return passThrough();
   }
 
-  // Check for session cookie
+  // Check for session cookie (or Bearer JWT header on the explicit 4-route
+  // mobile allowlist, where every handler invokes `requireAuth(request)` to
+  // cryptographically verify `verifyMobileJwt` + active DB user row).
   const sessionToken =
     req.cookies.get('authjs.session-token') ??
     req.cookies.get('__Secure-authjs.session-token');
+  const hasBearerHeader =
+    MOBILE_BEARER_API_ROUTES.includes(pathname) &&
+    /^Bearer\s+\S+/i.test(req.headers.get('authorization') ?? '');
 
-  if (!sessionToken) {
+  if (!sessionToken && !hasBearerHeader) {
     // For API routes, return 401 JSON
     if (pathname.startsWith('/api/')) {
       // Structured security-observability signal (R-112) — the id ties this

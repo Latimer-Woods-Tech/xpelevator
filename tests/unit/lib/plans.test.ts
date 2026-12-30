@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   SEAT_TIERS,
+  PLATFORM_FEE_CENTS,
   PLAN_CATALOG_VERSION,
   PLAN_TO_TIER,
   getSeatTier,
@@ -63,6 +64,19 @@ describe('SEAT_TIERS catalog', () => {
     }
   });
 
+  it('encodes founder-approved wholesale pricing ($9/$19/$39) and minute caps', () => {
+    expect(PLATFORM_FEE_CENTS).toBe(0);
+    expect(SEAT_TIERS.map((t) => ({
+      id: t.id,
+      wholesaleCents: t.wholesaleCents,
+      monthlyMinuteCap: t.monthlyMinuteCap,
+    }))).toEqual([
+      { id: 'chat', wholesaleCents: 900, monthlyMinuteCap: null },
+      { id: 'voice', wholesaleCents: 1900, monthlyMinuteCap: 120 },
+      { id: 'phone', wholesaleCents: 3900, monthlyMinuteCap: 90 },
+    ]);
+  });
+
   it('never uses the banned word "AI" in operator-facing copy (org rule)', () => {
     for (const t of SEAT_TIERS) {
       expect(`${t.name} ${t.description}`).not.toMatch(/\bAI\b/);
@@ -107,15 +121,25 @@ describe('minimumTierForModality', () => {
 describe('getPublicPlanCatalog', () => {
   const pub = getPublicPlanCatalog();
 
-  it('describes the seat-based subscription model without inventing prices', () => {
+  it('describes the seat-based subscription model with founder-approved wholesale pricing', () => {
     expect(pub.version).toBe(PLAN_CATALOG_VERSION);
-    expect(pub.currency).toBeNull();
+    expect(pub.currency).toBe('USD');
+    expect(pub.platformFeeCents).toBe(0);
     expect(pub.billing).toMatchObject({
       model: 'seat-based-subscription',
       unit: 'seat',
       interval: 'month',
     });
     expect(pub.tiers).toHaveLength(3);
+    expect(pub.tiers.map((t) => ({
+      id: t.id,
+      wholesaleCents: t.wholesaleCents,
+      monthlyMinuteCap: t.monthlyMinuteCap,
+    }))).toEqual([
+      { id: 'chat', wholesaleCents: 900, monthlyMinuteCap: null },
+      { id: 'voice', wholesaleCents: 1900, monthlyMinuteCap: 120 },
+      { id: 'phone', wholesaleCents: 3900, monthlyMinuteCap: 90 },
+    ]);
   });
 
   it('does not leak the internal Stripe lookup key', () => {

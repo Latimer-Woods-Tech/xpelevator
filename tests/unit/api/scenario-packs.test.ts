@@ -19,15 +19,26 @@ describe('GET /api/scenario-packs', () => {
   it('returns 200 with a public, cacheable pack catalog', async () => {
     const res = await GET(req());
     expect(res.status).toBe(200);
-    expect(res.headers.get('Cache-Control')).toContain('max-age=300');
+    expect(res.headers.get('Cache-Control')).toBe(
+      'public, s-maxage=300, stale-while-revalidate=3600'
+    );
 
     const body = await res.json();
+    expect(body.packCount).toBe(11);
     expect(body.packCount).toBe(SCENARIO_PACKS.length);
     expect(Array.isArray(body.packs)).toBe(true);
-    expect(body.packs.length).toBe(SCENARIO_PACKS.length);
+    expect(body.packs.length).toBe(11);
     expect(body.packs[0]).toHaveProperty('vertical');
     expect(body.packs[0]).toHaveProperty('role');
     expect(body.packs[0].scenarios[0]).toHaveProperty('summary');
+
+    const practitionerPack = body.packs.find(
+      (p: { id: string }) => p.id === 'selfprime-practitioner-mastery',
+    );
+    expect(practitionerPack).toBeDefined();
+    expect(practitionerPack.role).toBe('Certified Practitioner');
+    expect(practitionerPack.scenarioCount).toBe(4);
+    expect(new Set(practitionerPack.modalities)).toEqual(new Set(['CHAT', 'VOICE', 'PHONE']));
   });
 
   it('never leaks a scenario script (persona / objective / hints)', async () => {
