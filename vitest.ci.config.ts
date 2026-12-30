@@ -77,6 +77,8 @@ export default defineConfig({
         'src/app/api/analytics/latency/route.ts',
         'src/app/api/plans/route.ts',
         'src/app/api/me/route.ts',
+        'src/app/api/mobile/auth/token/route.ts',
+        'src/app/api/mobile/me/route.ts',
         'src/app/api/health/route.ts',
         // Governance audit-trail read surface (issue #157 §10) — ADMIN-only,
         // org-scoped; the read side of the append-only log written by src/lib/audit.ts.

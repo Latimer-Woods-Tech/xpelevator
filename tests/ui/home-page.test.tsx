@@ -62,39 +62,35 @@ describe('Home page — unauthenticated state', () => {
     mockAuth.mockResolvedValue(null);
   });
 
-  it('renders XPElevator heading', async () => {
+  it('renders the stage-first headline', async () => {
     await renderHome();
-    // h1 contains "XP" + <span>Elevator</span> — check via heading role
     const h1 = screen.getByRole('heading', { level: 1 });
     expect(h1).toBeInTheDocument();
-    // textContent collapses child spans; strip whitespace before comparing
-    expect(h1.textContent?.replace(/\s+/g, '')).toBe('XPElevator');
+    expect(h1.textContent).toMatch(/Practice the hard call before it costs you the customer/i);
   });
 
   it('shows Sign in link when no session', async () => {
     await renderHome();
-    const signInLink = screen.getByRole('link', { name: /sign in/i });
-    expect(signInLink).toBeInTheDocument();
-    expect(signInLink).toHaveAttribute('href', '/auth/signin');
+    const signInLinks = screen.getAllByRole('link', { name: /sign in/i });
+    expect(signInLinks.length).toBeGreaterThanOrEqual(1);
+    expect(signInLinks[0]).toHaveAttribute('href', '/auth/signin');
   });
 
-  it('shows all 4 navigation cards', async () => {
-    await renderHome();
-    // Scope to <main> — the persistent TopNav also links to these sections, so
-    // an unscoped query would be ambiguous (e.g. two "Analytics" links).
-    const main = within(screen.getByRole('main'));
-    expect(main.getByRole('link', { name: /start simulation/i })).toBeInTheDocument();
-    expect(main.getByRole('link', { name: /view sessions/i })).toBeInTheDocument();
-    expect(main.getByRole('link', { name: /admin panel/i })).toBeInTheDocument();
-    expect(main.getByRole('link', { name: /analytics/i })).toBeInTheDocument();
-  });
-
-  it('start simulation card links to /simulate', async () => {
+  it('shows the interactive 60-second sandbox and all 3 vertical landing links', async () => {
     await renderHome();
     const main = within(screen.getByRole('main'));
-    expect(main.getByRole('link', { name: /start simulation/i })).toHaveAttribute(
+    expect(document.getElementById('sandbox')).toBeInTheDocument();
+    expect(main.getByRole('link', { name: /Practitioner Practice Studio/i })).toHaveAttribute(
       'href',
-      '/simulate'
+      '/practitioner'
+    );
+    expect(main.getByRole('link', { name: /Sales Trainers & Consultancies/i })).toHaveAttribute(
+      'href',
+      '/sales'
+    );
+    expect(main.getByRole('link', { name: /Contact Center & Front-Desk CX/i })).toHaveAttribute(
+      'href',
+      '/cx'
     );
   });
 
@@ -103,39 +99,23 @@ describe('Home page — unauthenticated state', () => {
     expect(screen.queryByRole('button', { name: /sign out/i })).not.toBeInTheDocument();
   });
 
-  // Org copy rule: "AI" must never appear as a standalone word in user-facing
-  // copy (same guard the pricing page carries). The Sessions card previously
-  // read "AI-generated performance scores"; it now reads "weighted performance
-  // scores" — this asserts the banned word does not creep back.
+  // Org copy rule: "AI" must never appear as a standalone word in user-facing copy.
   it('never says the banned word "AI"', async () => {
     const { container } = await renderHome();
     expect(container.textContent ?? '').not.toMatch(/\bAI\b/);
   });
 
-  // E1 wedge (issue #16): the home surface must carry the decided-ICP
-  // positioning (sales floors + coaching practices), not generic framing —
-  // and point at the operator shop windows. Locked so the copy can't silently
-  // regress to generic. Operator-first framing only (no retail marketing).
-  it('renders the ICP wedge band naming sales floors + coaching practices', async () => {
+  it('renders the wholesale pricing strip linking to /pricing and operator signup', async () => {
     await renderHome();
     const main = within(screen.getByRole('main'));
-    expect(main.getByText(/who we built this for/i)).toBeInTheDocument();
-    expect(main.getByText(/sales floors and coaching practices/i)).toBeInTheDocument();
-    expect(
-      main.getByText(/personal-development coaching practices/i)
-    ).toBeInTheDocument();
-  });
-
-  it('wedge band links to the /pricing and /library operator surfaces', async () => {
-    await renderHome();
-    const main = within(screen.getByRole('main'));
-    expect(main.getByRole('link', { name: /wholesale seat plans/i })).toHaveAttribute(
+    expect(main.getByText(/\$9/)).toBeInTheDocument();
+    expect(main.getByText(/\$19/)).toBeInTheDocument();
+    expect(main.getByText(/\$39/)).toBeInTheDocument();
+    expect(main.getByRole('link', { name: /Compare Plans/i })).toHaveAttribute('href', '/pricing');
+    expect(main.getByRole('link', { name: /Claim Operator Seat/i })).toHaveAttribute(
       'href',
-      '/pricing'
+      '/auth/signin?intent=operator'
     );
-    expect(
-      main.getByRole('link', { name: /sales & motivational coaching demo line/i })
-    ).toHaveAttribute('href', '/library');
   });
 });
 

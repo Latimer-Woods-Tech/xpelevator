@@ -43,6 +43,30 @@ const ENV_VARS: EnvVarSpec[] = [
     description:
       'PostHog project ingest key (#154 observability) — product-event sink. Optional: absent → the sink no-ops, requests are unaffected.',
   },
+  {
+    key: 'CF_AI_GATEWAY_URL',
+    required: false,
+    description:
+      'Optional Cloudflare AI Gateway base URL overriding https://api.groq.com/openai/v1 for Groq requests.',
+  },
+  {
+    key: 'LLM_FALLBACK_URL',
+    required: false,
+    description:
+      'Optional cross-provider OpenAI-compatible base URL used when the Groq model chain is exhausted.',
+  },
+  {
+    key: 'LLM_FALLBACK_API_KEY',
+    required: false,
+    description:
+      'Optional API key for the cross-provider OpenAI-compatible fallback endpoint.',
+  },
+  {
+    key: 'LLM_FALLBACK_MODEL',
+    required: false,
+    description:
+      'Optional model identifier for the cross-provider OpenAI-compatible fallback endpoint.',
+  },
 ];
 
 function validateEnv(): void {
@@ -104,6 +128,18 @@ export const SENTRY_DSN = process.env.SENTRY_DSN ?? '';
  * var is documented in one canonical registry (mirrors `SENTRY_DSN`).
  */
 export const POSTHOG_KEY = process.env.POSTHOG_KEY ?? '';
+
+/** Optional Cloudflare AI Gateway base URL for Groq requests. */
+export const CF_AI_GATEWAY_URL = process.env.CF_AI_GATEWAY_URL ?? '';
+
+/** Optional cross-provider OpenAI-compatible fallback base URL. */
+export const LLM_FALLBACK_URL = process.env.LLM_FALLBACK_URL ?? '';
+
+/** Optional API key for the cross-provider OpenAI-compatible fallback. */
+export const LLM_FALLBACK_API_KEY = process.env.LLM_FALLBACK_API_KEY ?? '';
+
+/** Optional model identifier for the cross-provider OpenAI-compatible fallback. */
+export const LLM_FALLBACK_MODEL = process.env.LLM_FALLBACK_MODEL ?? '';
 
 /**
  * Whether GitHub OAuth is configured.

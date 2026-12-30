@@ -60,32 +60,32 @@ describe('Pricing page — operator-facing seat catalog', () => {
     expect(
       screen.getByRole('heading', { name: /Sales floors and coaching practices/i }),
     ).toBeInTheDocument();
-    // names the decided ICP and links to the demo-line pack in the library
     expect(
-      screen.getByRole('link', { name: /Sales & Motivational Coaching demo line/i }),
-    ).toBeInTheDocument();
+      screen.getByRole('link', { name: /Browse demo library/i }),
+    ).toHaveAttribute('href', '/library');
   });
 
   it('shows cumulative modalities as trainee-facing labels', async () => {
     await renderPricing();
     // Chat tier → only text chat; Phone tier → all three modality labels.
-    expect(screen.getAllByText('Text chat').length).toBe(3); // in every tier
-    expect(screen.getAllByText('In-browser voice').length).toBe(2); // voice + phone
-    expect(screen.getAllByText('Live phone calls').length).toBe(1); // phone only
+    expect(screen.getAllByText('Text chat practice').length).toBe(3); // in every tier
+    expect(screen.getAllByText('In-browser spoken practice').length).toBe(2); // voice + phone
+    expect(screen.getAllByText('Live phone-call practice').length).toBe(1); // phone only
   });
 
-  it('speaks to operators (channel-first), with a Get started CTA', async () => {
+  it('speaks to operators (channel-first), with Start operator workspace CTAs', async () => {
     await renderPricing();
     expect(screen.getByText(/For training operators/i)).toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: /get started/i }).length).toBe(3);
+    expect(screen.getAllByRole('link', { name: /Start operator workspace/i }).length).toBe(3);
   });
 
-  it('never hard-codes money and never says the banned word "AI"', async () => {
+  it('shows approved $9/$19/$39 wholesale pricing, $0 founding fee, and never says "AI"', async () => {
     const { container } = await renderPricing();
     const text = container.textContent ?? '';
-    // No currency symbols / price patterns — wholesale amounts are a founder input.
-    expect(text).not.toMatch(/[$€£]\s?\d/);
-    expect(text).not.toMatch(/\/\s?mo\b\s?[$€£]/);
+    expect(text).toContain('$9');
+    expect(text).toContain('$19');
+    expect(text).toContain('$39');
+    expect(text).toContain('$0 founding operator platform fee');
     // Org copy rule: "AI" must not appear as a standalone word on any surface.
     expect(text).not.toMatch(/\bAI\b/);
   });

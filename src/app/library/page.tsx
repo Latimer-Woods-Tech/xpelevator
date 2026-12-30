@@ -4,6 +4,9 @@ import {
   type SimulationType,
   type ScenarioDifficulty,
 } from '@/lib/scenario-packs';
+import { TopNav } from '@/components/ui/TopNav';
+import { WorkspaceSubNav } from '@/components/ui/WorkspaceSubNav';
+import { PortfolioFooter } from '@/components/ui/PortfolioFooter';
 
 /**
  * Operator-facing scenario-library surface (Phase 4, issue #16).
@@ -52,28 +55,11 @@ export default function LibraryPage() {
   const catalog = getPublicPackCatalog();
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 text-white">
-      {/* Header bar */}
-      <header className="border-b border-slate-800">
-        <div className="max-w-5xl mx-auto px-6 py-3 flex items-center justify-between">
-          <Link href="/" className="text-sm font-semibold">
-            XP<span className="text-blue-400">Elevator</span>
-          </Link>
-          <div className="flex items-center gap-4 text-xs">
-            <Link href="/pricing" className="text-slate-300 hover:text-white transition-colors">
-              Pricing
-            </Link>
-            <Link
-              href="/auth/signin"
-              className="px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-600 transition-colors"
-            >
-              Sign in
-            </Link>
-          </div>
-        </div>
-      </header>
+    <div className="min-h-screen app-gradient text-white">
+      <TopNav />
 
-      <main className="max-w-5xl mx-auto px-6 py-16">
+      <main className="max-w-5xl mx-auto px-6 py-12">
+        <WorkspaceSubNav current="/library" />
         {/* Hero — speaks to the operator, not the retail trainee */}
         <div className="text-center mb-14">
           <p className="text-xs uppercase tracking-widest text-blue-400 mb-3">
@@ -167,6 +153,8 @@ export default function LibraryPage() {
           and we will build the pack with you.
         </p>
       </main>
+
+      <PortfolioFooter />
     </div>
   );
 }

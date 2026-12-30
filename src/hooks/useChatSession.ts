@@ -36,6 +36,12 @@ export interface ChatSessionState {
    */
   speechChunks: string[];
   sendMessage: (content: string, silent?: boolean) => Promise<void>;
+  /**
+   * Immediately abort any in-flight `/api/chat` stream, clear queued speech
+   * chunks, and release the `sending` lock so a barge-in utterance can be
+   * submitted right away without surfacing an error banner.
+   */
+  interruptStream: () => void;
   endConversation: () => void;
   setSession: React.Dispatch<React.SetStateAction<Session | null>>;
 }
@@ -54,6 +60,29 @@ export function useChatSession(sessionId: string): ChatSessionState {
   // Chars of the current reply already emitted as speech chunks (survives
   // re-renders; threaded through splitSpeechChunks across SSE frames).
   const speechConsumedRef = useRef(0);
+  // Active fetch AbortController so barge-in or unmount can cancel the SSE stream.
+  const abortControllerRef = useRef<AbortController | null>(null);
+  // Mirror of `sending` so interruptStream() immediately unblocks a follow-up
+  // sendMessage() even before React flushes the state update.
+  const sendingRef = useRef(false);
+
+  // Abort any in-flight stream if the hook unmounts mid-turn.
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+    };
+  }, []);
+
+  const interruptStream = useCallback(() => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    sendingRef.current = false;
+    setSending(false);
+    setStreamingText('');
+    setSpeechChunks([]);
+    speechConsumedRef.current = 0;
+  }, []);
 
   // ── 1. Load session on mount ────────────────────────────────────────────────
   useEffect(() => {
@@ -79,7 +108,11 @@ export function useChatSession(sessionId: string): ChatSessionState {
   // ── 2. Send message + consume SSE stream ────────────────────────────────────
   const sendMessage = useCallback(
     async (content: string, silent = false) => {
-      if (sending || !content.trim()) return;
+      if (sendingRef.current || !content.trim()) return;
+
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      sendingRef.current = true;
 
       setSending(true);
       setStreamingText('');
@@ -106,6 +139,7 @@ export function useChatSession(sessionId: string): ChatSessionState {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ sessionId, content }),
+          signal: controller.signal,
         });
 
         if (!res.ok) {
@@ -136,8 +170,9 @@ export function useChatSession(sessionId: string): ChatSessionState {
           let streamError: Error | null = null;
 
           outer: while (true) {
+            if (controller.signal.aborted) break;
             const { done, value } = await reader.read();
-            if (done) break;
+            if (done || controller.signal.aborted) break;
 
             const text = decoder.decode(value);
             const lines = text.split('\n').filter(l => l.startsWith('data:'));
@@ -223,12 +258,22 @@ export function useChatSession(sessionId: string): ChatSessionState {
           }
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'An error occurred');
+        const isAbort =
+          controller.signal.aborted ||
+          (err instanceof DOMException && err.name === 'AbortError') ||
+          (err instanceof Error && err.name === 'AbortError');
+        if (!isAbort) {
+          setError(err instanceof Error ? err.message : 'An error occurred');
+        }
       } finally {
-        setSending(false);
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+          sendingRef.current = false;
+          setSending(false);
+        }
       }
     },
-    [sending, sessionId]
+    [sessionId]
   );
 
   const endConversation = useCallback(() => {
@@ -248,6 +293,7 @@ export function useChatSession(sessionId: string): ChatSessionState {
     lastTiming,
     speechChunks,
     sendMessage,
+    interruptStream,
     endConversation,
   };
 }

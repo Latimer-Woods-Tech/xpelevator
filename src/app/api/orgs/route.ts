@@ -16,6 +16,7 @@ import { sql } from '@/lib/db';
 import { requireAuth, AuthError } from '@/lib/auth-api';
 import { isPlatformAdmin } from '@/lib/org-hierarchy';
 import { errorFields, log, requestIdFrom } from '@/lib/log';
+import { dispatchEvent } from '@/lib/posthog';
 
 // This surface returns PER-CALLER data (the list is scoped to the caller's own
 // org + owned clients; a platform admin sees all). A parameterless GET route
@@ -130,6 +131,11 @@ export async function POST(request: Request) {
       RETURNING id, name, slug, plan, created_at as "createdAt"
     `;
     const org: any = orgRows[0];
+
+    dispatchEvent('workspace_created', session.user.id ?? `org:${org.id}`, {
+      orgId: org.id,
+      plan: org.plan ?? 'FREE',
+    });
 
     return NextResponse.json(org, { status: 201 });
   } catch (error) {
