@@ -235,4 +235,84 @@ class XPElevatorApiTest {
         )
         assertNull(onlySelf)
     }
+
+    @Test
+    fun extractCallbackToken_parsesDeepLinkTokenAndRejectsOtherSchemes() {
+        assertEquals(
+            "eyJhbGciOiJIUzI1NiJ9.abc.def",
+            ExternalBrowserHelper.extractCallbackToken("xpelevator://auth?token=eyJhbGciOiJIUzI1NiJ9.abc.def")
+        )
+        assertNull(ExternalBrowserHelper.extractCallbackToken("https://evil.example/auth?token=steal"))
+        assertNull(ExternalBrowserHelper.extractCallbackToken("xpelevator://other?token=abc"))
+        assertNull(ExternalBrowserHelper.extractCallbackToken(""))
+    }
+
+    @Test
+    fun deleteAccount_and_parseSandboxTurnResponse_succeedAndClearSession() {
+        var sawDelete = false
+        val transport = object : HttpTransport {
+            override fun get(uri: URI, headers: Map<String, String>): HttpResponse {
+                return HttpResponse(
+                    statusCode = 200,
+                    body = """
+                        {
+                          "user": { "id": "u1", "email": "u@xpelevator.com", "name": "Taylor", "role": "MEMBER" },
+                          "org": null,
+                          "xp": { "totalXp": 100, "level": 1, "completedSessions": 1, "totalSessions": 1, "averageScore": 8.0, "lastSessionAt": null }
+                        }
+                    """.trimIndent()
+                )
+            }
+
+            override fun request(
+                method: String,
+                uri: URI,
+                headers: Map<String, String>,
+                body: ByteArray?
+            ): HttpResponse {
+                if (method == "DELETE" && uri == URI("https://xpelevator.com/api/mobile/me")) {
+                    sawDelete = true
+                    return HttpResponse(200, """{"deleted":true}""")
+                }
+                return get(uri, headers)
+            }
+        }
+
+        val client = XPElevatorApiClient(transport)
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val viewModel = XPElevatorViewModel(
+            apiClient = client,
+            ioDispatcher = Dispatchers.Unconfined,
+            scopeOverride = testScope
+        )
+
+        viewModel.signInWithToken("valid-jwt")
+        assertTrue(viewModel.uiState.value.isAuthenticated)
+
+        viewModel.deleteAccount()
+        assertTrue(sawDelete)
+        assertFalse(viewModel.uiState.value.isAuthenticated)
+        assertFalse(viewModel.hasActiveToken())
+
+        val turn = XPElevatorApiClient.parseSandboxTurnResponse(
+            """
+            {
+              "reply": "Fair enough, send the audit by 3 PM.",
+              "turn": 3,
+              "done": true,
+              "scorecard": {
+                "overallScore": 8.7,
+                "turningPointQuote": "I own this outage personally.",
+                "nextStepTip": "Confirm exact follow-up time.",
+                "criteriaScores": [
+                  { "id": "ownership", "label": "Ownership", "score": 9.0, "feedback": "Strong accountability." }
+                ]
+              }
+            }
+            """.trimIndent()
+        )
+        assertTrue(turn.done)
+        assertEquals(8.7, turn.scorecard!!.overallScore, 0.001)
+        assertEquals(1, turn.scorecard!!.criteriaScores.size)
+    }
 }

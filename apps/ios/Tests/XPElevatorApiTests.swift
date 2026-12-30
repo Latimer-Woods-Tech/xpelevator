@@ -455,4 +455,63 @@ final class XPElevatorApiTests: XCTestCase {
         XCTAssertEqual(ThresholdBreathPhase.progress(at: 10.0), 1.0, accuracy: 0.0001)
         XCTAssertEqual(ThresholdBreathPhase.progress(at: 15.0), 1.0, accuracy: 0.0001)
     }
+
+    func testDeleteAccountClearsStoredTokenAndPinsHost() async throws {
+        let tokenStore = SpyTokenStore(storedToken: "jwt-del-1")
+        let transport = MockHTTPTransport()
+        transport.nextHandler = { request in
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            return ("{\"deleted\":true}".data(using: .utf8)!, response)
+        }
+
+        let client = XPElevatorApiClient(transport: transport, tokenStore: tokenStore)
+        try await client.deleteAccount()
+
+        XCTAssertEqual(transport.capturedRequests.count, 1)
+        XCTAssertEqual(transport.capturedRequests[0].httpMethod, "DELETE")
+        XCTAssertEqual(transport.capturedRequests[0].url?.absoluteString, "https://xpelevator.com/api/mobile/me")
+        XCTAssertEqual(tokenStore.clearCount, 1)
+        XCTAssertNil(tokenStore.storedToken)
+    }
+
+    func testSynthesizeAndTranscribeVoiceEndpointsPinTrustedHost() async throws {
+        let tokenStore = SpyTokenStore(storedToken: "jwt-voice-1")
+        let transport = MockHTTPTransport()
+        let fakeMp3 = Data([0x49, 0x44, 0x33, 0x04])
+
+        transport.nextHandler = { request in
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "audio/mpeg"]
+            )!
+            return (fakeMp3, response)
+        }
+
+        let client = XPElevatorApiClient(transport: transport, tokenStore: tokenStore)
+        let audio = try await client.synthesizeSpeech(text: "Why did my invoice double?", persona: "angry")
+        XCTAssertEqual(audio, fakeMp3)
+        XCTAssertEqual(transport.capturedRequests.last?.url?.absoluteString, "https://xpelevator.com/api/voice/speak")
+
+        transport.nextHandler = { request in
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            return ("{\"transcript\":\"I will credit that fee right now.\",\"confidence\":0.98}".data(using: .utf8)!, response)
+        }
+
+        let transcript = try await client.transcribeAudio(audioData: Data([0x00, 0x00, 0x00, 0x18]), mimeType: "audio/mp4")
+        XCTAssertEqual(transcript, "I will credit that fee right now.")
+        XCTAssertEqual(transport.capturedRequests.last?.url?.absoluteString, "https://xpelevator.com/api/voice/transcribe")
+        XCTAssertEqual(XPElevatorLinks.loginURL.absoluteString, "https://xpelevator.com/login?mobile=1")
+    }
 }

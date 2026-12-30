@@ -193,6 +193,105 @@ public final class XPElevatorApiClient {
         }
     }
 
+    public func deleteAccount(endpointURL: URL? = nil) async throws {
+        let targetURL = endpointURL ?? baseURL.appendingPathComponent("api/mobile/me")
+        try Self.validateTrustedURL(targetURL)
+
+        let rawToken = try tokenStore.readToken()?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let token = rawToken, !token.isEmpty else {
+            throw XPElevatorApiError.missingAuthToken
+        }
+
+        var request = URLRequest(url: targetURL)
+        request.httpMethod = "DELETE"
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+
+        let (data, httpResponse) = try await perform(request)
+
+        switch httpResponse.statusCode {
+        case 200...299:
+            try? tokenStore.clearToken()
+        case 401:
+            throw disambiguate401(from: data)
+        default:
+            let message = decodeServerError(from: data)
+            throw XPElevatorApiError.httpError(statusCode: httpResponse.statusCode, message: message)
+        }
+    }
+
+    public func synthesizeSpeech(
+        text: String,
+        persona: String = "default",
+        endpointURL: URL? = nil
+    ) async throws -> Data {
+        let targetURL = endpointURL ?? baseURL.appendingPathComponent("api/voice/speak")
+        try Self.validateTrustedURL(targetURL)
+
+        let rawToken = try tokenStore.readToken()?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let token = rawToken, !token.isEmpty else {
+            throw XPElevatorApiError.missingAuthToken
+        }
+
+        let bodyObj: [String: String] = ["text": text, "persona": persona]
+        var request = URLRequest(url: targetURL)
+        request.httpMethod = "POST"
+        request.setValue("audio/mpeg", forHTTPHeaderField: "Accept")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: bodyObj)
+
+        let (data, httpResponse) = try await perform(request)
+        switch httpResponse.statusCode {
+        case 200...299:
+            guard !data.isEmpty else { throw XPElevatorApiError.invalidResponse }
+            return data
+        case 401:
+            throw disambiguate401(from: data)
+        default:
+            let message = decodeServerError(from: data)
+            throw XPElevatorApiError.httpError(statusCode: httpResponse.statusCode, message: message)
+        }
+    }
+
+    public func transcribeAudio(
+        audioData: Data,
+        mimeType: String = "audio/mp4",
+        endpointURL: URL? = nil
+    ) async throws -> String {
+        let targetURL = endpointURL ?? baseURL.appendingPathComponent("api/voice/transcribe")
+        try Self.validateTrustedURL(targetURL)
+
+        let rawToken = try tokenStore.readToken()?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let token = rawToken, !token.isEmpty else {
+            throw XPElevatorApiError.missingAuthToken
+        }
+
+        var request = URLRequest(url: targetURL)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(mimeType, forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.httpBody = audioData
+
+        let (data, httpResponse) = try await perform(request)
+        switch httpResponse.statusCode {
+        case 200...299:
+            guard
+                let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                let transcript = json["transcript"] as? String
+            else {
+                throw XPElevatorApiError.decodingFailed
+            }
+            return transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        case 401:
+            throw disambiguate401(from: data)
+        default:
+            let message = decodeServerError(from: data)
+            throw XPElevatorApiError.httpError(statusCode: httpResponse.statusCode, message: message)
+        }
+    }
+
     private func perform(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let data: Data
         let response: URLResponse

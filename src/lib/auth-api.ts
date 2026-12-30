@@ -15,6 +15,11 @@ import { NextResponse } from 'next/server';
 import { sql } from '@/lib/db';
 import { getTelnyxPublicKey } from '@/lib/telnyx';
 import { log, errorFields } from '@/lib/log';
+import {
+  extractBearerToken,
+  verifyMobileJwt,
+  MobileJwtSecretError,
+} from '@/lib/mobile-jwt';
 
 export type UserRole = 'ADMIN' | 'MEMBER';
 
@@ -49,32 +54,68 @@ export class AuthError extends Error {
  * @returns The authenticated session with user info
  */
 export async function requireAuth(
-  _request?: Request,
+  request?: Request,
   requiredRole?: UserRole
 ): Promise<AuthResult> {
   const session = await auth();
 
-  if (!session?.user?.id) {
+  let authUserId: string | null = session?.user?.id ?? null;
+  let authEmail: string | null | undefined = session?.user?.email;
+  let authName: string | null | undefined = session?.user?.name;
+  let isBearerAuth = false;
+  let bearerDbUserId: string | undefined;
+
+  if (!authUserId && request) {
+    const bearer = extractBearerToken(request.headers.get('authorization'));
+    if (bearer) {
+      let claims;
+      try {
+        claims = await verifyMobileJwt(bearer);
+      } catch (err) {
+        if (err instanceof MobileJwtSecretError) {
+          throw new AuthError('Authentication required', 401);
+        }
+        throw err;
+      }
+      if (!claims) {
+        throw new AuthError('Invalid or expired token', 401);
+      }
+      authUserId = claims.sub;
+      authEmail = claims.email ?? null;
+      authName = claims.name ?? null;
+      bearerDbUserId = claims.dbUserId;
+      isBearerAuth = true;
+    }
+  }
+
+  if (!authUserId) {
     throw new AuthError('Authentication required', 401);
   }
 
   // Look up the actual user in the database to get role and org
-  let dbUser: { id: string; role: string; orgId: string | null } | null = null;
+  let dbUser: { id: string; email: string | null; name: string | null; role: string; orgId: string | null } | null = null;
 
-  if (session.user.email) {
+  if (authEmail || bearerDbUserId || isBearerAuth) {
+    const lookupId = bearerDbUserId ?? authUserId;
     const users = await sql`
-      SELECT id, role, org_id as "orgId"
+      SELECT id, email, name, role, org_id as "orgId"
       FROM users
-      WHERE email = ${session.user.email}
+      WHERE (${authEmail ?? null}::text IS NOT NULL AND email = ${authEmail ?? null})
+         OR id = ${lookupId}
       LIMIT 1
     `;
     if (users.length > 0) {
       const user = users[0];
       dbUser = {
         id: user.id as string,
+        email: (user.email as string | null) ?? null,
+        name: (user.name as string | null) ?? null,
         role: user.role as string,
         orgId: user.orgId as string | null,
       };
+    } else if (isBearerAuth) {
+      // Immediately revoke mobile JWTs whose underlying user account was deleted.
+      throw new AuthError('Invalid or expired token', 401);
     }
   }
 
@@ -89,9 +130,9 @@ export async function requireAuth(
   return {
     session: {
       user: {
-        id: session.user.id,
-        email: session.user.email,
-        name: session.user.name,
+        id: authUserId,
+        email: dbUser?.email ?? authEmail,
+        name: dbUser?.name ?? authName,
         dbUserId: dbUser?.id,
         role: userRole,
         orgId,

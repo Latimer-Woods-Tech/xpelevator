@@ -118,6 +118,12 @@ describe('POST /api/voice/transcribe', () => {
       error: 'Voice mode requires a Voice or Phone seat plan',
       code: 'MODALITY_LOCKED',
     });
+
+    sqlMock.mockClear();
+    asUser('solo-null', null, 'MEMBER');
+    const nullOrgRes = await POST(audioReq(VALID_WEBM));
+    expect(nullOrgRes.status).toBe(403);
+    expect(sqlMock).not.toHaveBeenCalled();
   });
 
   it('enforces rate limit (15/min) and returns 429 when exceeded', async () => {
@@ -220,7 +226,7 @@ describe('POST /api/voice/transcribe', () => {
 
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe(
-      'https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true&punctuate=true&language=en'
+      'https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true&punctuate=true&filler_words=true&mip_opt_out=true&language=en'
     );
     expect(init.redirect).toBe('error');
     expect((init.headers as Record<string, string>).Authorization).toBe(

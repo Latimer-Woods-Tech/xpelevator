@@ -87,7 +87,7 @@ export default function CxLandingPage() {
                 </p>
               </div>
               <ButtonLink href="/library" variant="secondary" size="sm">
-                See all 7 packs
+                See all {catalog.packs.length} packs
               </ButtonLink>
             </div>
 

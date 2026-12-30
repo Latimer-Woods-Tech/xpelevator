@@ -165,5 +165,14 @@ export async function finalizeAndScoreSession(
     orgId: row.orgId ?? null,
   });
 
+  if (row.type === 'VOICE' || row.type === 'PHONE') {
+    dispatchEvent('first_voice_call_completed', distinctId, {
+      sessionId,
+      modality: row.type,
+      scoringStatus,
+      orgId: row.orgId ?? null,
+    });
+  }
+
   return { scores, scoringStatus, scoringFailed: scorable && scores.length === 0 };
 }

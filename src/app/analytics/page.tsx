@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useSession, signOut } from 'next-auth/react';
 import { PageShell, Container, Button, ButtonLink, Skeleton, SkeletonScreen } from '@/components/ui';
 import { TopNav } from '@/components/ui/TopNav';
+import { WorkspaceSubNav } from '@/components/ui/WorkspaceSubNav';
 import { PhoneIcon, ChatIcon, HeadsetIcon, AlertTriangleIcon } from '@/components/ui/icons';
 import { scoreBarClass, scoreTextClass, scoreBarHex, scoreBandLabel } from '@/lib/score-color';
 
@@ -233,7 +234,8 @@ export default function AnalyticsPage() {
     <PageShell>
       <TopNav user={authSession?.user} signOutAction={authSession?.user ? () => signOut() : undefined} />
       <main>
-      <Container size="lg" className="py-12">
+      <Container size="lg" className="py-10">
+        <WorkspaceSubNav current="/analytics" />
         <div className="flex items-center justify-between mb-8 gap-4">
           <h1 className="text-3xl font-bold">Analytics</h1>
           <div className="flex items-center gap-2">

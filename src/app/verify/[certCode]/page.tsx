@@ -49,14 +49,24 @@ export default async function VerifyCertificatePage({
   }
 
   const cert = formatPublicCertificateView(rows[0]);
+  const isCustomOrgBrand =
+    Boolean(cert.orgDisplayName) &&
+    cert.orgDisplayName.trim().toLowerCase() !== 'xpelevator';
+  const verifierLabel = isCustomOrgBrand ? cert.orgDisplayName : 'XPElevator';
 
   return (
     <PageShell>
       <header className="border-b border-surface-border">
         <Container className="flex items-center justify-between py-4">
-          <Link href="/" className="text-sm">
-            <Wordmark />
-          </Link>
+          {isCustomOrgBrand ? (
+            <span className="text-sm font-semibold text-foreground">
+              {cert.orgDisplayName}
+            </span>
+          ) : (
+            <Link href="/" className="text-sm">
+              <Wordmark />
+            </Link>
+          )}
           <span className="text-xs text-slate-400">Readiness Verification</span>
         </Container>
       </header>
@@ -125,7 +135,7 @@ export default async function VerifyCertificatePage({
                 </code>
               </div>
               <p className="mt-2 text-xs text-slate-400">
-                Verified by XPElevator. Earned by passing at least 2 distinct live
+                Verified by {verifierLabel}. Earned by passing at least 2 distinct live
                 practice scenarios at 8.0/10 or higher.
               </p>
             </div>
@@ -133,7 +143,7 @@ export default async function VerifyCertificatePage({
         </Container>
       </main>
 
-      <PortfolioFooter currentId="xpelevator" />
+      {!isCustomOrgBrand && <PortfolioFooter currentId="xpelevator" />}
     </PageShell>
   );
 }

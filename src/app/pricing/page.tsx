@@ -1,5 +1,8 @@
 import Link from 'next/link';
 import { getPublicPlanCatalog, type SeatTierId, type SimulationType } from '@/lib/plans';
+import { TopNav } from '@/components/ui/TopNav';
+import { WorkspaceSubNav } from '@/components/ui/WorkspaceSubNav';
+import { PortfolioFooter } from '@/components/ui/PortfolioFooter';
 
 /**
  * Operator-facing pricing / signup surface (Phase 4, issue #16).
@@ -34,29 +37,12 @@ export default function PricingPage() {
   const catalog = getPublicPlanCatalog();
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 text-white">
-      {/* Header bar */}
-      <header className="border-b border-slate-800">
-        <div className="max-w-5xl mx-auto px-6 py-3 flex items-center justify-between">
-          <Link href="/" className="text-sm font-semibold">
-            XP<span className="text-blue-400">Elevator</span>
-          </Link>
-          <div className="flex items-center gap-4">
-            <Link
-              href="/library"
-              className="text-xs text-slate-300 hover:text-white transition-colors"
-            >
-              Demo library
-            </Link>
-            <Link
-              href="/auth/signin"
-              className="text-xs px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-600 transition-colors"
-            >
-              Sign in
-            </Link>
-          </div>
-        </div>
-      </header>
+    <div className="min-h-screen app-gradient text-white">
+      <TopNav />
+
+      <div className="max-w-5xl mx-auto px-6 pt-6">
+        <WorkspaceSubNav current="/pricing" />
+      </div>
 
       <main className="max-w-5xl mx-auto px-6 py-16">
         {/* Hero — speaks to the operator, not the retail trainee */}
@@ -191,6 +177,8 @@ export default function PricingPage() {
           to launch your workspace.
         </p>
       </main>
+
+      <PortfolioFooter />
     </div>
   );
 }
