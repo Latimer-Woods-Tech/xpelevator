@@ -3,10 +3,10 @@
    is best-effort persistence only. */
 (function () {
   var KEY = 'lwt-skin-mode';
-  var COLORS = { paper: '#fdfaf6', dark: '#1c1417' };
+  var COLORS = { light: '#ffffff', paper: '#fdfaf6', dark: '#1c1417' };
   var root = document.documentElement;
   var mode = 'system';
-  function valid(m) { return m === 'system' || m === 'paper' || m === 'dark'; }
+  function valid(m) { return m === 'system' || m === 'light' || m === 'paper' || m === 'dark'; }
   try {
     var saved = window.localStorage.getItem(KEY);
     if (valid(saved)) mode = saved;
@@ -14,7 +14,7 @@
   var mq = typeof window.matchMedia === 'function'
     ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   function resolved() {
-    if (mode === 'paper' || mode === 'dark') return mode;
+    if (mode === 'light' || mode === 'paper' || mode === 'dark') return mode;
     return mq && mq.matches ? 'dark' : 'paper';
   }
   function apply() {

@@ -200,7 +200,7 @@ type BadgeTone = 'neutral' | 'brand' | 'success' | 'warning' | 'danger';
 
 const BADGE_TONES: Record<BadgeTone, string> = {
   neutral: 'bg-line text-foreground',
-  brand: 'bg-brand/20 text-brand-soft',
+  brand: 'bg-surface border border-brand/40 text-brand',
   success: 'bg-surface text-ok',
   warning: 'bg-surface text-warn',
   danger: 'bg-surface text-danger',

@@ -118,7 +118,7 @@ export function SandboxChallenge({ scenarios }: SandboxChallengeProps) {
     <section
       id="sandbox"
       aria-label="60-second tough customer challenge"
-      className="mx-auto max-w-4xl rounded-3xl studio-glass p-5 shadow-2xl shadow-black/60 sm:p-7"
+      className="mx-auto max-w-4xl rounded-3xl studio-glass skin-pin-dark p-5 shadow-2xl shadow-black/60 sm:p-7"
     >
       {/* Top Incoming Call header */}
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -195,7 +195,7 @@ export function SandboxChallenge({ scenarios }: SandboxChallengeProps) {
             </svg>
           </span>
           <span className="font-semibold text-white">{scenario.customerName}</span>
-          <span className="text-slate-600">·</span>
+          <span className="text-slate-400">·</span>
           <span className="text-slate-400">{scenario.customerRole}</span>
         </div>
         <p className="text-slate-300">{scenario.context}</p>
@@ -217,11 +217,11 @@ export function SandboxChallenge({ scenarios }: SandboxChallengeProps) {
               <div
                 className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
                   isUser
-                    ? 'bg-emerald-600 text-white'
+                    ? 'bg-emerald-700 text-white'
                     : 'border border-white/10 bg-slate-900/90 text-slate-100'
                 }`}
               >
-                <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide opacity-75">
+                <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide">
                   {isUser ? 'You' : scenario.customerName}
                 </p>
                 <p>{msg.content}</p>
@@ -266,7 +266,7 @@ export function SandboxChallenge({ scenarios }: SandboxChallengeProps) {
               }}
               placeholder={`Answer ${scenario.customerName} right now…`}
               disabled={sending}
-              className="flex-1 resize-none rounded-2xl border border-white/15 bg-black/50 px-4 py-3 text-sm text-white placeholder-slate-500 focus:border-emerald-400/60 focus:outline-none disabled:opacity-60"
+              className="flex-1 resize-none rounded-2xl border border-white/15 bg-black/50 px-4 py-3 text-sm text-white placeholder-slate-400 focus:border-emerald-400/60 focus:outline-none disabled:opacity-60"
             />
             <button
               type="submit"

@@ -53,6 +53,23 @@
 }
 
 /* rose-noir Dark: explicit, or System mode on a dark-preferring device. */
+/* Explicit Light: crisp white main-warm tokens, every pair >= 4.5:1. */
+:root[data-mode="light"] {
+  --bg: #ffffff;
+  --surface: #f7f3ed;
+  --ink: #25201b;
+  --muted: #5f544a;
+  --line: #ddd0bd;
+  --brand: #9a3412;
+  --accent: #115e59;
+  --brand-strong: #7c2a0e;
+  --brand-contrast: #fdfaf6;
+  --studio-tungsten: #92400e;
+  --studio-emerald: #166534;
+  --studio-amber: #78350f;
+  --studio-crimson: #b91c1c;
+}
+
 :root[data-mode="dark"] {
   --bg: #1c1417;
   --surface: #2a1d22;
@@ -73,7 +90,7 @@
    Must define the exact same variable set as :root[data-mode="dark"] above
    (parity asserted in tests/unit/skin-main-warm.test.ts). */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-mode="paper"]) {
+  :root:not([data-mode="paper"]):not([data-mode="light"]) {
     --bg: #1c1417;
     --surface: #2a1d22;
     --ink: #f6ece8;
@@ -88,6 +105,30 @@
     --studio-amber: #fcd34d;
     --studio-crimson: #fca5a5;
   }
+}
+
+/* Pinned dark surface (call simulator): re-scopes the dark token set so every
+   child resolves dark tokens regardless of Paper/Light/Dark/no-JS mode. */
+.skin-pin-dark {
+  --bg: #1c1417;
+  --surface: #2a1d22;
+  --ink: #f6ece8;
+  --muted: #cbb4b2;
+  --line: #42303a;
+  --brand: #e6b8a2;
+  --accent: #d98aa0;
+  --brand-strong: #f0cdbb;
+  --brand-contrast: #1c1417;
+  --studio-tungsten: #e6b8a2;
+  --studio-emerald: #86efac;
+  --studio-amber: #fcd34d;
+  --studio-crimson: #fca5a5;
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --surface-border: var(--line);
+  --brand-soft: var(--accent);
+  color: var(--ink);
+  color-scheme: dark;
 }
 
 @theme inline {

@@ -20,6 +20,7 @@ function block(selector: string): Record<string, string> {
 }
 const paper = block(':root');
 const dark = block(':root[data-mode="dark"]');
+const light = block(':root[data-mode="light"]');
 
 function lum(hex: string) {
   const c = [1, 3, 5].map((i) => {
@@ -53,12 +54,14 @@ describe('main-street/main-warm skin', () => {
   });
 
   it('has no pure white/black literals in shared skin CSS', () => {
-    expect(css).not.toMatch(/#(fff|ffffff|000|000000)\b/i);
+    const withoutLight = css.replace(/:root\[data-mode="light"\] \{[\s\S]*?\n\}/, '');
+    expect(withoutLight).not.toMatch(/#(fff|ffffff|000|000000)\b/i);
     expect(css).not.toMatch(/rgba?\(\s*(255,\s*255,\s*255|0,\s*0,\s*0)/i);
   });
 
   it.each([
     ['paper', paper],
+    ['light', light],
     ['dark', dark],
   ])('meets WCAG AA (>=4.5) in %s', (_n, p) => {
     const pairs: [string, string][] = [];
@@ -75,6 +78,7 @@ describe('status accents & public-page contrast rules', () => {
 
   it.each([
     ['paper', paper],
+    ['light', light],
     ['dark', dark],
   ])('status accents meet WCAG AA (>=4.5) on bg and surface in %s', (_n, p) => {
     for (const token of Object.values(statusMap)) {
@@ -152,7 +156,7 @@ describe('composited translucent warning contrast', () => {
   function hexMix(fg: string, bg: string, a: number) {
     return '#' + [1, 3, 5].map((i) => Math.round(parseInt(fg.slice(i, i + 2), 16) * a + parseInt(bg.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, '0')).join('');
   }
-  it.each([['paper', paper], ['dark', dark]])('text-warn on bg-warn/15 over bg, surface, and line >= 4.5 in %s', (_n, p) => {
+  it.each([['paper', paper], ['light', light], ['dark', dark]])('text-warn on bg-warn/15 over bg, surface, and line >= 4.5 in %s', (_n, p) => {
     const warn = p['studio-amber'] ?? paper['studio-amber'];
     for (const base of ['bg', 'surface', 'line']) {
       expect(ratio(warn, hexMix(warn, p[base], 0.15)), `warn/15 on ${base}`).toBeGreaterThanOrEqual(4.5);
@@ -166,10 +170,10 @@ describe('composited translucent warning contrast', () => {
 
 describe('no-JS dark fallback parity', () => {
   it('prefers-color-scheme fallback defines the exact dark variable set', () => {
-    const fallback = block(':root:not([data-mode="paper"])');
+    const fallback = block(':root:not([data-mode="paper"]):not([data-mode="light"])');
     expect(Object.keys(dark).length).toBeGreaterThanOrEqual(12);
     expect(fallback).toEqual(dark);
-    expect(css).toMatch(/@media \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-mode="paper"\]\)/);
+    expect(css).toMatch(/@media \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-mode="paper"\]\):not\(\[data-mode="light"\]\)/);
   });
 });
 
@@ -251,5 +255,122 @@ describe('/skin-theme.js', () => {
     e.mq.matches = false;
     e.listeners.forEach((f) => f());
     expect(e.attrs['data-mode']).toBe('dark');
+  });
+});
+
+// ---- Law 6 fixes: pinned sandbox, badge tones, 4-mode toggle ----
+const mix = (fg: string, bg: string, a: number) =>
+  '#' + [1, 3, 5].map((i) => Math.round(parseInt(fg.slice(i, i + 2), 16) * a + parseInt(bg.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, '0')).join('');
+
+describe('SandboxChallenge pinned dark surface', () => {
+  const src = read('src/components/SandboxChallenge.tsx');
+  const pinBlock = block('.skin-pin-dark');
+  const tw: Record<string, string> = {
+    white: '#ffffff', black: '#000000', 'slate-100': '#f1f5f9', 'slate-200': '#e2e8f0', 'slate-300': '#cbd5e1',
+    'slate-400': '#94a3b8', 'slate-900': '#0f172a', 'slate-950': '#020617', 'amber-200': '#fde68a', 'amber-300': '#fcd34d',
+    'emerald-300': '#6ee7b7', 'emerald-400': '#34d399', 'emerald-500': '#10b981', 'emerald-700': '#047857',
+    'rose-200': '#fecdd3', 'rose-950': '#4c0519',
+  };
+
+  it('pins the #sandbox section to the dark token set in every mode', () => {
+    expect(src).toMatch(/id="sandbox"[\s\S]*?skin-pin-dark/);
+    for (const k of Object.keys(dark)) expect(pinBlock[k], k).toBe(dark[k]);
+    expect(css).toMatch(/\.skin-pin-dark \{[\s\S]*?--surface-border: var\(--line\)/);
+  });
+
+  it('removed known sub-AA classes', () => {
+    expect(src).not.toMatch(/text-slate-[56]00|placeholder-slate-[56]00|bg-emerald-600|opacity-75/);
+  });
+
+  // [label, fg, background layers bottom->top as [color, alpha]]
+  const base: [string, number] = [dark.surface, 1];
+  const cases: [string, string, [string, number][]][] = [
+    ['heading white', tw.white, [base]],
+    ['kicker amber-300', tw['amber-300'], [base]],
+    ['slate-300 text', tw['slate-300'], [base]],
+    ['slate-400 on black/25', tw['slate-400'], [base, [tw.black, 0.25]]],
+    ['slate-400 on black/35 brief', tw['slate-400'], [base, [tw.black, 0.35]]],
+    ['slate-400 separator on black/35', tw['slate-400'], [base, [tw.black, 0.35]]],
+    ['slate-300 on black/45 thread', tw['slate-300'], [base, [tw.black, 0.45]]],
+    ['customer bubble slate-100', tw['slate-100'], [base, [tw.black, 0.45], [tw['slate-900'], 0.9]]],
+    ['typing amber-200', tw['amber-200'], [base, [tw.black, 0.45], [tw['slate-900'], 0.9]]],
+    ['user bubble white/emerald-700', tw.white, [[tw['emerald-700'], 1]]],
+    ['textarea white on black/50', tw.white, [base, [tw.black, 0.45], [tw.black, 0.5]]],
+    ['placeholder slate-400', tw['slate-400'], [base, [tw.black, 0.45], [tw.black, 0.5]]],
+    ['error rose-200', tw['rose-200'], [base, [tw.black, 0.45], [tw['rose-950'], 0.5]]],
+    ['submit slate-950 on emerald-500', tw['slate-950'], [[tw['emerald-500'], 1]]],
+    ['submit hover slate-950 on emerald-400', tw['slate-950'], [[tw['emerald-400'], 1]]],
+    ['active tab white', tw.white, [base, [tw['amber-300'], 0.1]]],
+    ['active tab badge amber-200', tw['amber-200'], [base, [tw['amber-300'], 0.1], [tw['amber-300'], 0.2]]],
+    ['inactive tab badge slate-400', tw['slate-400'], [base, [tw.black, 0.25], [tw.white, 0.05]]],
+    ['phone icon emerald-300', tw['emerald-300'], [base, [tw.black, 0.35], [tw['emerald-500'], 0.15]]],
+    ['turn pill slate-300', tw['slate-300'], [base, [tw.white, 0.05]]],
+    ['scorecard slate-200 on black/60', tw['slate-200'], [base, [tw.black, 0.6]]],
+    ['scorecard tertiary amber-300', tw['amber-300'], [base, [tw.black, 0.6], [tw['amber-300'], 0.05]]],
+    ['scorecard slate-400 label', tw['slate-400'], [base, [tw.black, 0.6], [tw.white, 0.03]]],
+    ['copy button white', tw.white, [base, [tw.black, 0.6], [tw.white, 0.05]]],
+    ['wholesale link slate-200', tw['slate-200'], [base, [tw.black, 0.6]]],
+  ];
+  it.each(cases)('%s >= 4.5:1', (_l, fg, layers) => {
+    let bg = layers[0][0];
+    for (const [c, a] of layers.slice(1)) bg = mix(c, bg, a);
+    expect(ratio(fg, bg)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe('Badge tones', () => {
+  const src = read('src/components/ui/index.tsx');
+  const tones = src.match(/BADGE_TONES[^{]*\{([\s\S]*?)\n\};/)![1];
+  const tone = (n: string) => tones.match(new RegExp(`${n}: '([^']+)'`))![1];
+  const fgToken: Record<string, string> = {
+    foreground: 'ink', brand: 'brand', ok: 'studio-emerald', warn: 'studio-amber', danger: 'studio-crimson',
+  };
+  const bgToken: Record<string, string> = { surface: 'surface', line: 'line' };
+
+  it('defines all 5 tones with opaque backgrounds', () => {
+    for (const n of ['neutral', 'brand', 'success', 'warning', 'danger']) {
+      expect(tone(n), n).toMatch(/(?:^|\s)bg-(?:surface|line)(?:\s|$)/);
+      expect(tone(n), n).not.toMatch(/bg-[a-z-]+\/\d+/);
+    }
+  });
+
+  it.each([['light', light], ['paper', paper], ['dark', dark]])('every tone >= 4.5:1 in %s', (_n, p) => {
+    for (const n of ['neutral', 'brand', 'success', 'warning', 'danger']) {
+      const cls = tone(n);
+      const fg = cls.match(/(?:^|\s)text-([a-z]+)(?:\s|$)/)![1];
+      const bg = cls.match(/(?:^|\s)bg-([a-z]+)(?:\s|$)/)![1];
+      expect(ratio(p[fgToken[fg]] ?? paper[fgToken[fg]], p[bgToken[bg]]), `${n} (${cls})`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});
+
+describe('four-mode toggle', () => {
+  it('toggle offers System, Light, Paper, Dark', () => {
+    const t = read('src/components/AppearanceToggle.tsx');
+    for (const l of ['System', 'Light', 'Paper', 'Dark']) expect(t).toContain(`label: '${l}'`);
+  });
+  it('light tokens are crisp white', () => {
+    expect(light.bg).toBe('#ffffff');
+    expect(light.surface).toBe('#f7f3ed');
+  });
+  it('stored light restores on a dark OS', () => {
+    const e = makeEnv({ stored: 'light', dark: true });
+    expect(e.attrs['data-mode']).toBe('light');
+    expect(e.attrs['data-mode-pref']).toBe('light');
+    expect(e.meta.content).toBe('#ffffff');
+    e.listeners.forEach((f) => f());
+    expect(e.attrs['data-mode']).toBe('light');
+  });
+  it.each(['system', 'light', 'paper', 'dark'])('setMode(%s) persists', (m) => {
+    const e = makeEnv({ dark: true });
+    e.skin.setMode(m);
+    expect(e.store['lwt-skin-mode']).toBe(m);
+    expect(e.skin.getMode()).toBe(m);
+    expect(e.attrs['data-mode']).toBe(m === 'system' ? 'dark' : m);
+  });
+  it('ignores invalid modes', () => {
+    const e = makeEnv({ dark: false });
+    e.skin.setMode('sepia');
+    expect(e.skin.getMode()).toBe('system');
   });
 });

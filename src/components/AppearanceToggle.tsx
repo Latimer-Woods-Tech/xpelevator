@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 
-type Mode = 'system' | 'paper' | 'dark';
+type Mode = 'system' | 'light' | 'paper' | 'dark';
 
 interface SkinApi {
   setMode(mode: Mode): void;
@@ -11,6 +11,7 @@ interface SkinApi {
 
 const OPTIONS: { mode: Mode; label: string }[] = [
   { mode: 'system', label: 'System' },
+  { mode: 'light', label: 'Light' },
   { mode: 'paper', label: 'Paper' },
   { mode: 'dark', label: 'Dark' },
 ];
