@@ -216,7 +216,7 @@ export function ScenarioCompilerCard({
             value={sourceText}
             onChange={(e) => setSourceText(e.target.value)}
             placeholder="Paste a playbook, objection guide, or call transcript — personal details are automatically scrubbed before compiling"
-            className="w-full bg-slate-900/70 border border-slate-600 rounded-lg px-4 py-3 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-blue-500"
+            className="w-full bg-slate-900/70 border border-slate-600 rounded-lg px-4 py-3 text-sm text-white placeholder-slate-300 focus:outline-none focus:border-blue-500"
           />
           <div className="flex justify-between text-xs text-slate-400 mt-1">
             <span>Emails, phone numbers, SSNs, card numbers, and street addresses are scrubbed automatically.</span>
@@ -275,7 +275,7 @@ export function ScenarioCompilerCard({
               value={vertical}
               onChange={(e) => setVertical(e.target.value)}
               placeholder="e.g. SaaS Support, Clinic Intake"
-              className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-400"
+              className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-300"
             />
           </div>
         </div>
@@ -439,7 +439,7 @@ export function ScenarioCompilerCard({
                     value={criterion.name}
                     onChange={(e) => updateCriterion(idx, 'name', e.target.value)}
                     placeholder="Criterion name"
-                    className="md:col-span-3 bg-slate-700 border border-slate-600 rounded px-2.5 py-1.5 text-sm text-white"
+                    className="md:col-span-3 bg-slate-700 border border-slate-600 rounded px-2.5 py-1.5 text-sm text-white placeholder-slate-300"
                   />
                   <input
                     value={criterion.description}
@@ -447,7 +447,7 @@ export function ScenarioCompilerCard({
                       updateCriterion(idx, 'description', e.target.value)
                     }
                     placeholder="What good looks like"
-                    className="md:col-span-7 bg-slate-700 border border-slate-600 rounded px-2.5 py-1.5 text-sm text-white"
+                    className="md:col-span-7 bg-slate-700 border border-slate-600 rounded px-2.5 py-1.5 text-sm text-white placeholder-slate-300"
                   />
                   <input
                     type="number"

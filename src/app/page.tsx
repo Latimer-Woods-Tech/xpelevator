@@ -70,23 +70,23 @@ export default async function Home() {
         <Container className="py-12 sm:py-16">
           {/* Above the fold: crisp stage-first hero + live 60-second sandbox */}
           <header className="mx-auto mb-10 max-w-3xl text-center">
-            <h1 className="text-4xl font-bold tracking-tight text-white sm:text-5xl">
+            <h1 className="text-4xl font-bold tracking-tight text-foreground sm:text-5xl">
               Practice the hard call before it costs you the customer.
             </h1>
-            <p className="mx-auto mt-4 max-w-2xl text-lg text-slate-300 sm:text-xl">
+            <p className="mx-auto mt-4 max-w-2xl text-lg text-muted sm:text-xl">
               Real phone calls, browser voice, and chat with tough simulated customers — scored
               honestly out of 10, under your own brand.
             </p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
               <a
                 href="/auth/signin?intent=operator"
-                className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-500"
+                className="rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-brand-contrast transition hover:bg-brand-strong"
               >
                 Start Free as a Founding Operator
               </a>
               <a
                 href="/pricing"
-                className="rounded-xl border border-slate-700 bg-slate-900/70 px-5 py-2.5 text-sm font-semibold text-slate-200 transition hover:border-slate-500 hover:text-white"
+                className="rounded-xl border border-line bg-surface px-5 py-2.5 text-sm font-semibold text-foreground transition hover:border-line hover:text-foreground"
               >
                 See Wholesale Pricing
               </a>
@@ -99,10 +99,10 @@ export default async function Home() {
           {/* Below the fold: 3 vertical tracks */}
           <section className="mt-16" aria-label="Built for three high-stakes tracks">
             <div className="mb-8 text-center">
-              <p className="text-xs font-semibold uppercase tracking-widest text-blue-400">
+              <p className="text-xs font-semibold uppercase tracking-widest text-accent">
                 Choose Your Stage
               </p>
-              <h2 className="mt-2 text-2xl font-bold text-white sm:text-3xl">
+              <h2 className="mt-2 text-2xl font-bold text-foreground sm:text-3xl">
                 Built for operators who own the room
               </h2>
             </div>
@@ -113,19 +113,19 @@ export default async function Home() {
                   <Card
                     interactive
                     className={`flex h-full flex-col justify-between p-7 ${
-                      track.featured ? 'border-blue-500/60 bg-blue-950/20' : ''
+                      track.featured ? 'border-accent bg-surface' : ''
                     }`}
                   >
                     <div>
-                      <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-blue-400">
+                      <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-accent">
                         {track.badge}
                       </p>
-                      <h3 className="mb-2 text-xl font-semibold text-white transition-colors group-hover:text-brand-soft">
+                      <h3 className="mb-2 text-xl font-semibold text-foreground transition-colors group-hover:text-brand-soft">
                         {track.title}
                       </h3>
-                      <p className="text-sm leading-relaxed text-slate-300">{track.body}</p>
+                      <p className="text-sm leading-relaxed text-muted">{track.body}</p>
                     </div>
-                    <p className="mt-5 text-sm font-semibold text-blue-400 group-hover:underline">
+                    <p className="mt-5 text-sm font-semibold text-accent group-hover:underline">
                       {track.cta}
                     </p>
                   </Card>
@@ -137,17 +137,17 @@ export default async function Home() {
           {/* Wholesale pricing strip */}
           <section
             aria-label="Wholesale operator pricing"
-            className="mt-14 rounded-2xl border border-blue-800/60 bg-blue-950/30 p-7 sm:p-8"
+            className="mt-14 rounded-2xl border border-accent bg-surface p-7 sm:p-8"
           >
             <div className="flex flex-col items-start justify-between gap-6 md:flex-row md:items-center">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-widest text-blue-400">
+                <p className="text-xs font-semibold uppercase tracking-widest text-accent">
                   Wholesale Seat Plans · Keep Your Own Retail Margin
                 </p>
-                <h2 className="mt-1 text-2xl font-bold text-white">
+                <h2 className="mt-1 text-2xl font-bold text-foreground">
                   $9 / $19 / $39 per seat/mo · $0 founding operator fee
                 </h2>
-                <p className="mt-2 max-w-2xl text-sm text-slate-300">
+                <p className="mt-2 max-w-2xl text-sm text-muted">
                   Buy seats wholesale, put your own logo and domain on the front door, and bill
                   your clients whatever your coaching or training program commands.
                 </p>
@@ -155,13 +155,13 @@ export default async function Home() {
               <div className="flex shrink-0 flex-wrap gap-3">
                 <a
                   href="/pricing"
-                  className="rounded-xl border border-blue-500/60 bg-slate-900/70 px-4 py-2.5 text-sm font-semibold text-white transition hover:border-blue-400"
+                  className="rounded-xl border border-accent bg-surface px-4 py-2.5 text-sm font-semibold text-foreground transition hover:border-accent"
                 >
                   Compare Plans
                 </a>
                 <a
                   href="/auth/signin?intent=operator"
-                  className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-500"
+                  className="rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-brand-contrast transition hover:bg-brand-strong"
                 >
                   Claim Operator Seat →
                 </a>
@@ -173,9 +173,9 @@ export default async function Home() {
           {user && (
             <section
               aria-label="Your workspace shortcuts"
-              className="mt-12 rounded-xl border border-slate-800 bg-slate-900/60 p-5"
+              className="mt-12 rounded-xl border border-line bg-surface p-5"
             >
-              <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-slate-400">
+              <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-muted">
                 Your Workspace
               </p>
               <div className="flex flex-wrap gap-2.5">
@@ -183,7 +183,7 @@ export default async function Home() {
                   <a
                     key={item.href}
                     href={item.href}
-                    className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-950/80 px-3.5 py-2 text-xs font-medium text-slate-200 transition hover:border-blue-500 hover:text-white"
+                    className="inline-flex items-center gap-2 rounded-lg border border-line bg-background px-3.5 py-2 text-xs font-medium text-foreground transition hover:border-accent hover:text-foreground"
                   >
                     <item.Icon className="h-4 w-4 text-brand-soft" />
                     {item.title}

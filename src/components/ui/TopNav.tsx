@@ -37,12 +37,12 @@ export function TopNav({
           <Link href="/" aria-label="XPElevator home" className="shrink-0">
             <Wordmark className="text-sm" />
           </Link>
-          <div className="hidden items-center gap-1 rounded-full border border-white/10 bg-black/30 p-1 sm:flex">
+          <div className="hidden items-center gap-1 rounded-full border border-line bg-line p-1 sm:flex">
             {TOP_NAV_SURFACES.map((s) => (
               <Link
                 key={s.href}
                 href={s.href}
-                className="rounded-full px-3.5 py-1 text-xs font-medium text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+                className="rounded-full px-3.5 py-1 text-xs font-medium text-muted transition-colors hover:bg-line hover:text-foreground"
               >
                 {s.label}
               </Link>
@@ -53,7 +53,7 @@ export function TopNav({
         <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
           {user ? (
             <>
-              <span className="hidden text-sm text-slate-300 sm:inline">
+              <span className="hidden text-sm text-muted sm:inline">
                 {user.name}
               </span>
               {signOutAction && (
@@ -73,12 +73,12 @@ export function TopNav({
       </nav>
 
       {/* Compact 3-surface bar on narrow mobile viewports (390px iPhone) */}
-      <div className="flex items-center justify-center gap-1.5 border-t border-white/5 px-4 py-2 sm:hidden">
+      <div className="flex items-center justify-center gap-1.5 border-t border-line px-4 py-2 sm:hidden">
         {TOP_NAV_SURFACES.map((s) => (
           <Link
             key={s.href}
             href={s.href}
-            className="flex-1 rounded-full border border-white/10 bg-black/30 px-2.5 py-1.5 text-center text-xs font-medium text-slate-200 transition-colors hover:border-amber-300/40 hover:text-white"
+            className="flex-1 rounded-full border border-line bg-line px-2.5 py-1.5 text-center text-xs font-medium text-foreground transition-colors hover:border-warn hover:text-foreground"
           >
             {s.label}
           </Link>

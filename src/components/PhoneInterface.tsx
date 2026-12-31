@@ -188,7 +188,7 @@ export default function PhoneInterface({
                   value={phoneNumber}
                   onChange={e => setPhoneNumber(e.target.value)}
                   placeholder="+12125550123"
-                  className="w-full px-4 py-3 bg-slate-700 border border-slate-600 rounded-xl text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+                  className="w-full px-4 py-3 bg-slate-700 border border-slate-600 rounded-xl text-white placeholder-slate-300 focus:border-blue-500 focus:outline-none"
                 />
               </div>
               {callError && <p className="text-red-400 text-sm mb-4">{callError}</p>}

@@ -194,7 +194,7 @@ export default function ChatInterface({
               disabled={sending}
               placeholder="Type your response… (Enter to send, Shift+Enter for new line)"
               rows={2}
-              className="flex-1 bg-slate-800 border border-slate-600 rounded-xl px-4 py-3 text-white placeholder-slate-500 resize-none focus:border-blue-500 focus:outline-none disabled:opacity-50"
+              className="flex-1 bg-slate-800 border border-slate-600 rounded-xl px-4 py-3 text-white placeholder-slate-300 resize-none focus:border-blue-500 focus:outline-none disabled:opacity-50"
             />
             <button
               type="submit"
