@@ -266,7 +266,7 @@ export function SandboxChallenge({ scenarios }: SandboxChallengeProps) {
               }}
               placeholder={`Answer ${scenario.customerName} right now…`}
               disabled={sending}
-              className="flex-1 resize-none rounded-2xl border border-white/15 bg-black/50 px-4 py-3 text-sm text-white placeholder-slate-400 focus:border-emerald-400/60 focus:outline-none disabled:opacity-60"
+              className="flex-1 resize-none rounded-2xl border border-white/15 bg-black/50 px-4 py-3 text-sm text-white placeholder-slate-300 focus:border-emerald-400/60 focus:outline-none disabled:opacity-60"
             />
             <button
               type="submit"

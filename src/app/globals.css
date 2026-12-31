@@ -226,3 +226,20 @@ body {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* Accessible placeholders: >= 4.5:1 against the field background in Light,
+   Paper and Dark. In the base layer so explicit placeholder-* utilities
+   (hard-dark admin/call fields) still win. */
+@layer base {
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+
+  .skin-pin-dark input::placeholder,
+  .skin-pin-dark textarea::placeholder {
+    color: #cbb4b2;
+    opacity: 1;
+  }
+}

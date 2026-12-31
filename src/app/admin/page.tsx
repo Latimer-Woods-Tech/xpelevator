@@ -138,7 +138,7 @@ function CriteriaTab() {
                 <Tooltip text="A short, clear name for what you're measuring. E.g. 'Empathy', 'Product Knowledge', 'Communication'." />
               </label>
               <input placeholder="e.g. Empathy" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })}
-                className="w-full bg-slate-700 border border-slate-600 rounded-lg px-4 py-2 text-white placeholder-slate-400" />
+                className="w-full bg-slate-700 border border-slate-600 rounded-lg px-4 py-2 text-white placeholder-slate-300" />
             </div>
             <div>
               <label className="block text-xs text-slate-400 mb-1">
@@ -146,7 +146,7 @@ function CriteriaTab() {
                 <Tooltip text="Group similar criteria together (e.g. 'Soft Skills', 'Technical', 'Process'). Optional — helps organise long lists." />
               </label>
               <input placeholder="e.g. Soft Skills" value={form.category} onChange={e => setForm({ ...form, category: e.target.value })}
-                className="w-full bg-slate-700 border border-slate-600 rounded-lg px-4 py-2 text-white placeholder-slate-400" />
+                className="w-full bg-slate-700 border border-slate-600 rounded-lg px-4 py-2 text-white placeholder-slate-300" />
             </div>
             <div className="md:col-span-2">
               <label className="block text-xs text-slate-400 mb-1">
@@ -154,7 +154,7 @@ function CriteriaTab() {
                 <Tooltip text="Explain exactly what this criterion measures so scoring stays consistent. E.g. 'Employee acknowledged the customer's frustration before jumping to a solution.'" />
               </label>
               <input placeholder="What does this criterion measure?" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })}
-                className="w-full bg-slate-700 border border-slate-600 rounded-lg px-4 py-2 text-white placeholder-slate-400" />
+                className="w-full bg-slate-700 border border-slate-600 rounded-lg px-4 py-2 text-white placeholder-slate-300" />
             </div>
             <div className="flex items-center gap-4">
               <label className="text-xs text-slate-400 whitespace-nowrap">
@@ -301,7 +301,7 @@ function JobTitlesTab() {
               </label>
               <input placeholder="e.g. Customer Support Representative" value={form.name}
                 onChange={e => setForm({ ...form, name: e.target.value })}
-                className="w-full bg-slate-700 border border-slate-600 rounded-lg px-4 py-2 text-white placeholder-slate-400" />
+                className="w-full bg-slate-700 border border-slate-600 rounded-lg px-4 py-2 text-white placeholder-slate-300" />
             </div>
             <div>
               <label className="block text-xs text-slate-400 mb-1">
@@ -310,7 +310,7 @@ function JobTitlesTab() {
               </label>
               <input placeholder="What does this role involve? (optional)" value={form.description}
                 onChange={e => setForm({ ...form, description: e.target.value })}
-                className="w-full bg-slate-700 border border-slate-600 rounded-lg px-4 py-2 text-white placeholder-slate-400" />
+                className="w-full bg-slate-700 border border-slate-600 rounded-lg px-4 py-2 text-white placeholder-slate-300" />
             </div>
           </div>
           <button onClick={save} disabled={!form.name}
@@ -475,7 +475,7 @@ function ScenariosTab() {
               </label>
               <input placeholder="e.g. Late Delivery Complaint" value={form.name}
                 onChange={e => setForm({ ...form, name: e.target.value })}
-                className="w-full bg-slate-700 border border-slate-600 rounded-lg px-4 py-2 text-white placeholder-slate-400" />
+                className="w-full bg-slate-700 border border-slate-600 rounded-lg px-4 py-2 text-white placeholder-slate-300" />
             </div>
             <div>
               <label className="block text-xs text-slate-400 mb-1">
@@ -495,7 +495,7 @@ function ScenariosTab() {
               </label>
               <input placeholder="One-line summary (optional)" value={form.description}
                 onChange={e => setForm({ ...form, description: e.target.value })}
-                className="w-full bg-slate-700 border border-slate-600 rounded-lg px-4 py-2 text-white placeholder-slate-400" />
+                className="w-full bg-slate-700 border border-slate-600 rounded-lg px-4 py-2 text-white placeholder-slate-300" />
             </div>
             <div>
               <label className="block text-xs text-slate-400 mb-1">
@@ -525,7 +525,7 @@ function ScenariosTab() {
                   placeholder="e.g. A frustrated customer who paid for express shipping but received the item 2 weeks late. They are upset but willing to cooperate."
                   value={form.customerPersona}
                   onChange={e => setForm({ ...form, customerPersona: e.target.value })}
-                  className="w-full bg-slate-700 border border-slate-600 rounded-lg px-4 py-2 text-white placeholder-slate-500 text-sm resize-none"
+                  className="w-full bg-slate-700 border border-slate-600 rounded-lg px-4 py-2 text-white placeholder-slate-300 text-sm resize-none"
                 />
               </div>
               <div>
@@ -538,7 +538,7 @@ function ScenariosTab() {
                   placeholder="e.g. A full refund, or guaranteed re-shipment within 48 hours with a discount code as compensation."
                   value={form.customerObjective}
                   onChange={e => setForm({ ...form, customerObjective: e.target.value })}
-                  className="w-full bg-slate-700 border border-slate-600 rounded-lg px-4 py-2 text-white placeholder-slate-500 text-sm resize-none"
+                  className="w-full bg-slate-700 border border-slate-600 rounded-lg px-4 py-2 text-white placeholder-slate-300 text-sm resize-none"
                 />
               </div>
               <div>
@@ -552,7 +552,7 @@ function ScenariosTab() {
                   placeholder="e.g. Hi, I paid for express shipping two weeks ago and my order still hasn't arrived."
                   value={form.openingLine}
                   onChange={e => setForm({ ...form, openingLine: e.target.value })}
-                  className="w-full bg-slate-700 border border-slate-600 rounded-lg px-4 py-2 text-white placeholder-slate-500 text-sm resize-none"
+                  className="w-full bg-slate-700 border border-slate-600 rounded-lg px-4 py-2 text-white placeholder-slate-300 text-sm resize-none"
                 />
               </div>
               <div>
@@ -600,7 +600,7 @@ function ScenariosTab() {
                     value={hint}
                     onChange={e => updateHint(i, e.target.value)}
                     placeholder={`Hint ${i + 1} — e.g. Order #12345 placed 3 weeks ago`}
-                    className="flex-1 bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white placeholder-slate-500 text-sm"
+                    className="flex-1 bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white placeholder-slate-300 text-sm"
                   />
                   <button type="button" onClick={() => removeHint(i)} aria-label={`Remove hint ${i + 1}`} className="text-red-400 hover:text-red-300 px-2 text-sm"><span aria-hidden="true">✕</span></button>
                 </div>
@@ -927,7 +927,7 @@ function OrgsTab() {
               placeholder="Organization name"
               value={form.name}
               onChange={e => setForm({ ...form, name: e.target.value })}
-              className="bg-slate-700 border border-slate-600 rounded-lg px-4 py-2 text-white placeholder-slate-400"
+              className="bg-slate-700 border border-slate-600 rounded-lg px-4 py-2 text-white placeholder-slate-300"
             />
             <select
               value={form.plan}
@@ -1010,7 +1010,7 @@ function OrgsTab() {
                       value={inviteEmail}
                       onChange={e => setInviteEmail(e.target.value)}
                       onKeyDown={e => e.key === 'Enter' && inviteMember(org.id)}
-                      className="flex-1 bg-slate-700 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white placeholder-slate-400"
+                      className="flex-1 bg-slate-700 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white placeholder-slate-300"
                     />
                     <select
                       value={inviteRole}

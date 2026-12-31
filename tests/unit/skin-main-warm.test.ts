@@ -374,3 +374,28 @@ describe('four-mode toggle', () => {
     expect(e.skin.getMode()).toBe('system');
   });
 });
+
+describe('placeholder contrast', () => {
+  it('global ::placeholder uses --muted at full opacity, with a pinned-dark override', () => {
+    expect(css).toMatch(/input::placeholder,\s*textarea::placeholder\s*\{\s*color:\s*var\(--muted\);\s*opacity:\s*1;/);
+    expect(css).toMatch(/\.skin-pin-dark input::placeholder,\s*\.skin-pin-dark textarea::placeholder\s*\{\s*color:\s*#cbb4b2;\s*opacity:\s*1;/);
+  });
+  it.each([['light', light], ['paper', paper], ['dark', dark]])('muted placeholder >= 4.5:1 on bg, surface and line in %s', (_n, p) => {
+    const muted = p.muted ?? paper.muted;
+    for (const k of ['bg', 'surface', 'line']) {
+      expect(ratio(muted, p[k] ?? paper[k]), `${_n} muted on ${k}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  it('pinned-dark placeholder >= 4.5:1 on dark bg, surface and line', () => {
+    for (const k of ['bg', 'surface', 'line']) expect(ratio('#cbb4b2', dark[k])).toBeGreaterThanOrEqual(4.5);
+  });
+  it('signin email input (bg-line) placeholder passes in all modes', () => {
+    expect(read('src/app/auth/signin/page.tsx')).toMatch(/placeholder="you@company\.com"\s+className="[^"]*bg-line/);
+    for (const p of [light, paper, dark]) expect(ratio(p.muted ?? paper.muted, p.line ?? paper.line)).toBeGreaterThanOrEqual(4.5);
+  });
+  it('no placeholder-slate-400/500 utilities remain; slate-300 on slate-700 passes', () => {
+    const out = execSync(`grep -rEl "placeholder-slate-[45]00" src || true`, { cwd: root }).toString();
+    expect(out.trim()).toBe('');
+    expect(ratio('#cbd5e1', '#334155')).toBeGreaterThanOrEqual(4.5);
+  });
+});
