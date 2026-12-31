@@ -45,7 +45,7 @@
 
   --studio-tungsten: #92400e;
   --studio-emerald: #166534;
-  --studio-amber: #a84d08;
+  --studio-amber: #8a4106;
   --studio-crimson: #b91c1c;
 
   --font-head: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
@@ -69,9 +69,11 @@
   --studio-crimson: #fca5a5;
 }
 
-/* No-JS fallback: follow the OS before skin-theme.js sets data-mode. */
+/* No-JS fallback: follow the OS before skin-theme.js sets data-mode.
+   Must define the exact same variable set as :root[data-mode="dark"] above
+   (parity asserted in tests/unit/skin-main-warm.test.ts). */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-mode]) {
+  :root:not([data-mode="paper"]) {
     --bg: #1c1417;
     --surface: #2a1d22;
     --ink: #f6ece8;
@@ -81,6 +83,10 @@
     --accent: #d98aa0;
     --brand-strong: #f0cdbb;
     --brand-contrast: #1c1417;
+    --studio-tungsten: #e6b8a2;
+    --studio-emerald: #86efac;
+    --studio-amber: #fcd34d;
+    --studio-crimson: #fca5a5;
   }
 }
 

@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -106,6 +107,7 @@ describe('status accents & public-page contrast rules', () => {
     'src/app/auth/signin/page.tsx', 'src/app/embed/[scenarioId]/page.tsx', 'src/components/ui/feedback.tsx',
     'src/components/ui/index.tsx', 'src/components/ui/PortfolioFooter.tsx', 'src/components/ui/TopNav.tsx',
     'src/components/ui/WorkspaceSubNav.tsx', 'src/components/EmbedPracticeWidget.tsx', 'src/components/ThresholdBreath.tsx',
+    'src/app/cx/page.tsx', 'src/app/practitioner/page.tsx', 'src/app/login/page.tsx', 'src/components/MobileLoginHandoff.tsx',
   ];
   const darkOnly = /(?<![\w-])(?:[a-z-]+:)*(?:bg|text|border|from|via|to|placeholder)-(?:black|white|(?:slate|zinc|gray|neutral|stone)-\d+|(?:blue|emerald|amber|rose|red|sky)-\d+)(?:\/\d+)?(?![\w-])/;
 
@@ -118,12 +120,56 @@ describe('status accents & public-page contrast rules', () => {
     }
   });
 
+  // Scan whole JSX opening tags / className strings (multiline-safe), not single lines.
   it.each(publicFiles)('%s pairs every solid brand/danger background with brand-contrast text', (f) => {
-    for (const [i, line] of read(f).split('\n').entries()) {
-      if (/(?<![\w:-])bg-(?:brand|danger)(?![\w/-])/.test(line) && /text-/.test(line)) {
-        expect(line, `${f}:${i + 1}`).toMatch(/text-brand-contrast/);
-      }
+    const src = read(f);
+    const solid = /(?<![\w:-])bg-(?:brand|danger)(?![\w/-])/;
+    // Every className="..." / '...' / `...` literal, or JSX tag span, that contains a solid bg.
+    const spans = [...src.matchAll(/<[A-Za-z][\s\S]*?>(?=\s*[\n<{A-Za-z])|(['"`])((?:(?!\1)[\s\S])*?)\1/g)].map((m) => m[0]);
+    for (const span of spans) {
+      if (solid.test(span)) expect(span, `${f}: ${span.slice(0, 120)}`).toMatch(/text-brand-contrast/);
     }
+    // Belt and braces: any className attribute/literal with the solid bg, wherever it appears.
+    for (const m of src.matchAll(/className=(?:\{`([\s\S]*?)`\}|"([^"]*)"|\{'([^']*)'\})/g)) {
+      const v = m[1] ?? m[2] ?? m[3] ?? '';
+      if (solid.test(v)) expect(v, `${f}: ${v.slice(0, 120)}`).toMatch(/text-brand-contrast/);
+    }
+  });
+
+  it('enumerates every non-protected public page under src/app', () => {
+    const protectedRoutes = ['account', 'admin', 'analytics', 'operator', 'sessions', 'simulate'];
+    const pages = execSync('find src/app -name page.tsx', { cwd: root, encoding: 'utf8' })
+      .split('\n').filter(Boolean).map((p) => p.replace(/\\/g, '/'));
+    for (const p of pages) {
+      const seg = p.split('/')[2];
+      if (protectedRoutes.includes(seg)) continue;
+      expect(publicFiles, `${p} missing from publicFiles scan`).toContain(p);
+    }
+  });
+});
+
+describe('composited translucent warning contrast', () => {
+  function hexMix(fg: string, bg: string, a: number) {
+    return '#' + [1, 3, 5].map((i) => Math.round(parseInt(fg.slice(i, i + 2), 16) * a + parseInt(bg.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, '0')).join('');
+  }
+  it.each([['paper', paper], ['dark', dark]])('text-warn on bg-warn/15 over bg and surface >= 4.5 in %s', (_n, p) => {
+    const warn = p['studio-amber'] ?? paper['studio-amber'];
+    for (const base of ['bg', 'surface']) {
+      expect(ratio(warn, hexMix(warn, p[base], 0.15)), `warn/15 on ${base}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  it('uses bg-warn/15 alpha as asserted', () => {
+    expect(read('src/components/ThresholdBreath.tsx')).toContain('bg-warn/15');
+    expect(read('src/components/ui/WorkspaceSubNav.tsx')).toContain('bg-warn/15');
+  });
+});
+
+describe('no-JS dark fallback parity', () => {
+  it('prefers-color-scheme fallback defines the exact dark variable set', () => {
+    const fallback = block(':root:not([data-mode="paper"])');
+    expect(Object.keys(dark).length).toBeGreaterThanOrEqual(12);
+    expect(fallback).toEqual(dark);
+    expect(css).toMatch(/@media \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-mode="paper"\]\)/);
   });
 });
 

@@ -37,7 +37,7 @@ export default function PractitionerLandingPage() {
             <h1 className="text-4xl md:text-5xl font-bold tracking-tight mb-5">
               Practice the hard client conversations before a real booking
             </h1>
-            <p className="text-lg text-slate-300 mb-8">
+            <p className="text-lg text-muted mb-8">
               When a client asks for a medical guarantee, pushes past your hours, or hesitates on an
               ongoing package, your words matter. Rehearse real chat, voice, and phone sessions with
               lifelike simulated clients and get clear feedback right away.
@@ -53,7 +53,7 @@ export default function PractitionerLandingPage() {
                 href="https://selfprime.net"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-foreground transition-colors"
+                className="inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-medium text-muted hover:bg-line hover:text-foreground transition-colors"
               >
                 Visit SelfPrime →
               </a>
@@ -64,21 +64,21 @@ export default function PractitionerLandingPage() {
           <section className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-16">
             <Card className="p-6">
               <h2 className="text-lg font-semibold mb-2">Clear ethical boundaries</h2>
-              <p className="text-sm text-slate-300">
+              <p className="text-sm text-muted">
                 Practice saying no to medical, legal, or financial guarantees in calm, caring words
                 that keep the client safe and grounded.
               </p>
             </Card>
             <Card className="p-6">
               <h2 className="text-lg font-semibold mb-2">Warmth with firm pricing</h2>
-              <p className="text-sm text-slate-300">
+              <p className="text-sm text-muted">
                 Handle requests for free extra minutes and late-night texts without feeling guilty
                 or sounding cold.
               </p>
             </Card>
             <Card className="p-6">
               <h2 className="text-lg font-semibold mb-2">Confidence on packages</h2>
-              <p className="text-sm text-slate-300">
+              <p className="text-sm text-muted">
                 Guide happy first-session clients into multi-session packages with honest questions
                 and zero sales pressure.
               </p>
@@ -98,27 +98,27 @@ export default function PractitionerLandingPage() {
                   </div>
                   <Badge tone="neutral">{pack.role}</Badge>
                 </div>
-                <p className="text-sm text-slate-300 mb-6">{pack.description}</p>
+                <p className="text-sm text-muted mb-6">{pack.description}</p>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
                   {pack.scenarios.map((scenario) => (
                     <div
                       key={scenario.key}
-                      className="rounded-lg border border-surface-border bg-slate-900/50 p-4"
+                      className="rounded-lg border border-surface-border bg-surface p-4"
                     >
                       <div className="flex items-center justify-between gap-2 mb-1.5">
                         <h3 className="text-sm font-semibold">{scenario.name}</h3>
-                        <span className="text-xs text-slate-400">
+                        <span className="text-xs text-muted">
                           {MODALITY_LABEL[scenario.type]} · {scenario.difficulty}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-300">{scenario.summary}</p>
+                      <p className="text-xs text-muted">{scenario.summary}</p>
                     </div>
                   ))}
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-4 border-t border-surface-border pt-5">
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-muted">
                     Four realistic sessions across chat, browser voice, and live phone.
                   </p>
                   <div className="flex items-center gap-3">
@@ -139,7 +139,7 @@ export default function PractitionerLandingPage() {
             <h2 className="text-2xl font-semibold mb-2">
               Ready to sharpen every session?
             </h2>
-            <p className="text-sm text-slate-300 max-w-xl mx-auto mb-6">
+            <p className="text-sm text-muted max-w-xl mx-auto mb-6">
               Run a free practice session in two minutes, check our full pack library, or connect
               with your SelfPrime⭐ practitioner workspace.
             </p>

@@ -98,7 +98,7 @@ export default function ResourcesPage() {
             </Link>
             <Link
               href="/auth/signin"
-              className="px-3 py-1.5 rounded-lg bg-brand hover:bg-brand transition-colors"
+              className="px-3 py-1.5 rounded-lg bg-brand hover:bg-brand-strong text-brand-contrast transition-colors"
             >
               Sign in
             </Link>
