@@ -214,7 +214,8 @@ function makeEnv(opts: { stored?: string; throwStorage?: boolean; dark?: boolean
 
 describe('/skin-theme.js', () => {
   it('is loaded as an external script, not inline', () => {
-    expect(layout).toContain('<script src="/skin-theme.js" />');
+    expect(layout).toContain('src="/skin-theme.js"');
+    expect(layout).toContain('strategy="beforeInteractive"');
   });
 
   it('restores a stored mode on load and sets theme-color', () => {

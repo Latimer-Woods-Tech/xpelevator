@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Script from "next/script";
 import "./globals.css";
 import { Providers } from "./providers";
 import { AppearanceToggle } from "@/components/AppearanceToggle";
@@ -43,7 +44,7 @@ export default function RootLayout({
     <html lang="en" data-skin="main-street/main-warm">
       <head>
         <meta name="theme-color" content="#fdfaf6" />
-        <script src="/skin-theme.js" />
+        <Script src="/skin-theme.js" strategy="beforeInteractive" />
       </head>
       <body className="antialiased">
         <Providers>{children}</Providers>
