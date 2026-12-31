@@ -439,7 +439,7 @@ export function ScenarioCompilerCard({
                     value={criterion.name}
                     onChange={(e) => updateCriterion(idx, 'name', e.target.value)}
                     placeholder="Criterion name"
-                    className="md:col-span-3 bg-slate-700 border border-slate-600 rounded px-2.5 py-1.5 text-sm text-white"
+                    className="md:col-span-3 bg-slate-700 border border-slate-600 rounded px-2.5 py-1.5 text-sm text-white placeholder-slate-300"
                   />
                   <input
                     value={criterion.description}
@@ -447,7 +447,7 @@ export function ScenarioCompilerCard({
                       updateCriterion(idx, 'description', e.target.value)
                     }
                     placeholder="What good looks like"
-                    className="md:col-span-7 bg-slate-700 border border-slate-600 rounded px-2.5 py-1.5 text-sm text-white"
+                    className="md:col-span-7 bg-slate-700 border border-slate-600 rounded px-2.5 py-1.5 text-sm text-white placeholder-slate-300"
                   />
                   <input
                     type="number"

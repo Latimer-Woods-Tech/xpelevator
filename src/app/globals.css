@@ -242,4 +242,13 @@ body {
     color: #cbb4b2;
     opacity: 1;
   }
+
+  /* Fixed dark-background fields: keep text/placeholder AA in every skin mode. */
+  :is(input, textarea):is([class*="bg-slate-7"], [class*="bg-slate-8"], [class*="bg-slate-9"], [class*="bg-neutral-8"], [class*="bg-neutral-9"], [class*="bg-black"]) {
+    color: #f6ece8;
+  }
+  :is(input, textarea):is([class*="bg-slate-7"], [class*="bg-slate-8"], [class*="bg-slate-9"], [class*="bg-neutral-8"], [class*="bg-neutral-9"], [class*="bg-black"])::placeholder {
+    color: #cbd5e1;
+    opacity: 1;
+  }
 }

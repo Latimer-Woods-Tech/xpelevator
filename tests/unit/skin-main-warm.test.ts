@@ -399,3 +399,21 @@ describe('placeholder contrast', () => {
     expect(ratio('#cbd5e1', '#334155')).toBeGreaterThanOrEqual(4.5);
   });
 });
+
+describe('fixed dark-background fields', () => {
+  const fields: Array<[string, string]> = [['slate-700', '#334155'], ['slate-800', '#1e293b'], ['slate-900', '#0f172a']];
+  it('global rule covers fixed dark fields with AA text and placeholder', () => {
+    expect(css).toMatch(/\[class\*="bg-slate-7"\][^{]*\{\s*color:\s*#f6ece8;/);
+    expect(css).toMatch(/\[class\*="bg-slate-9"\][^{]*::placeholder\s*\{\s*color:\s*#cbd5e1;\s*opacity:\s*1;/);
+  });
+  it.each(fields)('text and placeholder >= 4.5:1 on %s (rule is mode-independent: Light, Paper, Dark)', (_n, bg) => {
+    expect(ratio('#f6ece8', bg)).toBeGreaterThanOrEqual(4.5);
+    expect(ratio('#cbd5e1', bg)).toBeGreaterThanOrEqual(4.5);
+  });
+  it('compiler card and operator fields declare text-white placeholder-slate-300', () => {
+    const cc = read('src/components/ScenarioCompilerCard.tsx').split('\n');
+    const op = read('src/app/operator/page.tsx').split('\n');
+    for (const n of [442, 450]) expect(cc[n - 1]).toMatch(/text-white placeholder-slate-300/);
+    for (const n of [338, 914, 1019, 1031]) expect(op[n - 1]).toMatch(/text-white placeholder-slate-300/);
+  });
+});
