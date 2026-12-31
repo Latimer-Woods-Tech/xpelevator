@@ -45,7 +45,7 @@
 
   --studio-tungsten: #92400e;
   --studio-emerald: #166534;
-  --studio-amber: #b45309;
+  --studio-amber: #a84d08;
   --studio-crimson: #b91c1c;
 
   --font-head: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
@@ -93,6 +93,12 @@
   --color-brand-contrast: var(--brand-contrast);
   --color-surface: var(--surface);
   --color-surface-border: var(--surface-border);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-line: var(--line);
+  --color-ok: var(--studio-emerald);
+  --color-warn: var(--studio-amber);
+  --color-danger: var(--studio-crimson);
   --font-sans: var(--font-body);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }

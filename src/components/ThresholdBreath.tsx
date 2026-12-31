@@ -43,7 +43,7 @@ export function ThresholdBreath() {
     <div
       role="region"
       aria-label="10-second grounding breath"
-      className="studio-glass border-x-0 border-t-0 px-4 py-3 text-slate-200"
+      className="studio-glass border-x-0 border-t-0 px-4 py-3 text-foreground"
     >
       <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
@@ -51,25 +51,25 @@ export function ThresholdBreath() {
             className={`inline-flex h-3 w-3 rounded-full shrink-0 transition-transform duration-500 ${
               active
                 ? isInhale
-                  ? 'bg-amber-300 scale-125 shadow-[0_0_12px_rgba(229,181,103,0.75)]'
-                  : 'bg-emerald-400 scale-95 shadow-[0_0_10px_rgba(34,197,94,0.6)]'
-                : 'bg-amber-300/80'
+                  ? 'bg-warn scale-125 shadow-[0_0_12px_rgba(229,181,103,0.75)]'
+                  : 'bg-ok scale-95 shadow-[0_0_10px_rgba(34,197,94,0.6)]'
+                : 'bg-warn/80'
             }`}
             aria-hidden="true"
           />
           <div className="text-sm leading-snug">
-            <span className="font-medium text-white">
+            <span className="font-medium text-foreground">
               Drop your shoulders. Let them finish their first sentence.
             </span>
             {active && (
-              <span className="ml-2 font-mono tabular-nums text-amber-300 font-medium">
+              <span className="ml-2 font-mono tabular-nums text-warn font-medium">
                 {isInhale
                   ? `Breathe in… ${phaseRemaining}s`
                   : `Breathe out… ${phaseRemaining}s`}
               </span>
             )}
             {completed && (
-              <span className="ml-2 text-emerald-300 font-medium">
+              <span className="ml-2 text-ok font-medium">
                 10-second reset complete. Ready when you are.
               </span>
             )}
@@ -84,7 +84,7 @@ export function ThresholdBreath() {
                 setElapsedMs(0);
                 setActive(true);
               }}
-              className="text-xs font-semibold px-3.5 py-1.5 rounded-full bg-amber-300/15 hover:bg-amber-300/25 border border-amber-300/35 text-amber-200 transition-colors"
+              className="text-xs font-semibold px-3.5 py-1.5 rounded-full bg-warn/15 hover:bg-surface border border-warn text-warn transition-colors"
             >
               Start 10s Breath (4s in / 6s out)
             </button>
@@ -92,7 +92,7 @@ export function ThresholdBreath() {
           <button
             type="button"
             onClick={() => setDismissed(true)}
-            className="text-xs font-medium px-3 py-1.5 rounded-full border border-white/10 hover:border-white/25 text-slate-300 hover:text-white transition-colors"
+            className="text-xs font-medium px-3 py-1.5 rounded-full border border-line hover:border-line text-muted hover:text-foreground transition-colors"
           >
             Skip
           </button>
@@ -100,9 +100,9 @@ export function ThresholdBreath() {
       </div>
 
       {active && (
-        <div className="max-w-4xl mx-auto mt-2.5 h-1 w-full bg-white/10 rounded-full overflow-hidden">
+        <div className="max-w-4xl mx-auto mt-2.5 h-1 w-full bg-line rounded-full overflow-hidden">
           <div
-            className="h-full bg-gradient-to-r from-amber-300 to-emerald-400 transition-all duration-100"
+            className="h-full bg-gradient-to-r from-warn to-ok transition-all duration-100"
             style={{ width: `${progressPct}%` }}
           />
         </div>

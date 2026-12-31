@@ -93,9 +93,9 @@ const BUTTON_BASE =
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary: 'bg-brand hover:bg-brand-strong text-brand-contrast',
-  secondary: 'bg-slate-700 hover:bg-slate-600 text-foreground',
-  danger: 'bg-rose-800/70 hover:bg-rose-700/70 text-foreground',
-  ghost: 'bg-transparent hover:bg-slate-800 text-slate-300',
+  secondary: 'bg-line hover:bg-surface text-foreground',
+  danger: 'bg-danger hover:bg-danger text-brand-contrast',
+  ghost: 'bg-transparent hover:bg-line text-muted',
 };
 
 const BUTTON_SIZES: Record<ButtonSize, string> = {
@@ -151,7 +151,7 @@ export function ButtonLink({
  * centered spinner and avoids the layout shift when real data lands.
  */
 export function Skeleton({ className }: { className?: string }) {
-  return <div aria-hidden="true" className={cx('animate-pulse rounded bg-slate-800', className)} />;
+  return <div aria-hidden="true" className={cx('animate-pulse rounded bg-line', className)} />;
 }
 
 /**
@@ -199,11 +199,11 @@ export function SkeletonList({ rows = 5, className }: { rows?: number; className
 type BadgeTone = 'neutral' | 'brand' | 'success' | 'warning' | 'danger';
 
 const BADGE_TONES: Record<BadgeTone, string> = {
-  neutral: 'bg-slate-700 text-slate-200',
+  neutral: 'bg-line text-foreground',
   brand: 'bg-brand/20 text-brand-soft',
-  success: 'bg-emerald-500/20 text-emerald-300',
-  warning: 'bg-amber-500/20 text-amber-300',
-  danger: 'bg-rose-500/20 text-rose-300',
+  success: 'bg-surface text-ok',
+  warning: 'bg-surface text-warn',
+  danger: 'bg-surface text-danger',
 };
 
 export function Badge({
@@ -247,7 +247,7 @@ export function ScoreBar({
   return (
     <div className={cx('flex items-center gap-2', className)}>
       <div
-        className="h-2 flex-1 overflow-hidden rounded-full bg-slate-700"
+        className="h-2 flex-1 overflow-hidden rounded-full bg-line"
         role="meter"
         aria-valuenow={Math.round(score * 10) / 10}
         aria-valuemin={0}

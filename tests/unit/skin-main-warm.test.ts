@@ -69,6 +69,64 @@ describe('main-street/main-warm skin', () => {
   });
 });
 
+describe('status accents & public-page contrast rules', () => {
+  const statusMap = { ok: 'studio-emerald', warn: 'studio-amber', danger: 'studio-crimson', tungsten: 'studio-tungsten' } as const;
+
+  it.each([
+    ['paper', paper],
+    ['dark', dark],
+  ])('status accents meet WCAG AA (>=4.5) on bg and surface in %s', (_n, p) => {
+    for (const token of Object.values(statusMap)) {
+      const fg = p[token] ?? paper[token];
+      for (const bg of ['bg', 'surface']) {
+        expect(ratio(fg, p[bg]), `${token} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it.each([
+    ['paper', paper],
+    ['dark', dark],
+  ])('solid danger/brand buttons keep readable contrast text in %s', (_n, p) => {
+    const contrast = p['brand-contrast'] ?? paper['brand-contrast'];
+    expect(ratio(contrast, p['studio-crimson'] ?? paper['studio-crimson'])).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(contrast, p['brand-strong'] ?? paper['brand-strong'])).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('exposes theme aliases for the status and neutral tokens', () => {
+    for (const a of ['muted', 'accent', 'line', 'ok', 'warn', 'danger']) {
+      expect(css).toContain(`--color-${a}: var(`);
+    }
+  });
+
+  const publicFiles = [
+    'src/app/page.tsx', 'src/app/pricing/page.tsx', 'src/app/privacy/page.tsx', 'src/app/terms/page.tsx',
+    'src/app/resources/page.tsx', 'src/app/library/page.tsx', 'src/app/sales/page.tsx', 'src/app/not-found.tsx',
+    'src/app/error.tsx', 'src/app/verify/[certCode]/page.tsx', 'src/app/audition/[slug]/page.tsx',
+    'src/app/auth/signin/page.tsx', 'src/app/embed/[scenarioId]/page.tsx', 'src/components/ui/feedback.tsx',
+    'src/components/ui/index.tsx', 'src/components/ui/PortfolioFooter.tsx', 'src/components/ui/TopNav.tsx',
+    'src/components/ui/WorkspaceSubNav.tsx', 'src/components/EmbedPracticeWidget.tsx', 'src/components/ThresholdBreath.tsx',
+  ];
+  const darkOnly = /(?<![\w-])(?:[a-z-]+:)*(?:bg|text|border|from|via|to|placeholder)-(?:black|white|(?:slate|zinc|gray|neutral|stone)-\d+|(?:blue|emerald|amber|rose|red|sky)-\d+)(?:\/\d+)?(?![\w-])/;
+
+  it.each(publicFiles)('%s has no hardcoded dark-only palette utilities', (f) => {
+    const src = read(f);
+    for (const [i, line] of src.split('\n').entries()) {
+      if (/^\s*(\/\/|\*|\/\*)/.test(line)) continue;
+      if (/gradient-to-r from-warn/.test(line)) continue;
+      expect(line, `${f}:${i + 1}`).not.toMatch(darkOnly);
+    }
+  });
+
+  it.each(publicFiles)('%s pairs every solid brand/danger background with brand-contrast text', (f) => {
+    for (const [i, line] of read(f).split('\n').entries()) {
+      if (/(?<![\w:-])bg-(?:brand|danger)(?![\w/-])/.test(line) && /text-/.test(line)) {
+        expect(line, `${f}:${i + 1}`).toMatch(/text-brand-contrast/);
+      }
+    }
+  });
+});
+
 function makeEnv(opts: { stored?: string; throwStorage?: boolean; dark?: boolean }) {
   const attrs: Record<string, string> = {};
   const meta: Record<string, string> = {};

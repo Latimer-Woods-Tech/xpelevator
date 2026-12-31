@@ -67,7 +67,7 @@ export default async function VerifyCertificatePage({
               <Wordmark />
             </Link>
           )}
-          <span className="text-xs text-slate-400">Readiness Verification</span>
+          <span className="text-xs text-muted">Readiness Verification</span>
         </Container>
       </header>
 
@@ -90,7 +90,7 @@ export default async function VerifyCertificatePage({
 
             <dl className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2">
               <div>
-                <dt className="text-xs uppercase tracking-wider text-slate-400">
+                <dt className="text-xs uppercase tracking-wider text-muted">
                   Issuing Organization
                 </dt>
                 <dd className="mt-1 text-base font-medium text-foreground">
@@ -99,7 +99,7 @@ export default async function VerifyCertificatePage({
               </div>
 
               <div>
-                <dt className="text-xs uppercase tracking-wider text-slate-400">
+                <dt className="text-xs uppercase tracking-wider text-muted">
                   Track
                 </dt>
                 <dd className="mt-1 text-base font-medium text-foreground">
@@ -108,17 +108,17 @@ export default async function VerifyCertificatePage({
               </div>
 
               <div>
-                <dt className="text-xs uppercase tracking-wider text-slate-400">
+                <dt className="text-xs uppercase tracking-wider text-muted">
                   Verified Score
                 </dt>
-                <dd className="mt-1 text-2xl font-bold text-emerald-300">
+                <dd className="mt-1 text-2xl font-bold text-ok">
                   {cert.avgScore.toFixed(1)}
-                  <span className="text-sm font-normal text-slate-400"> / 10</span>
+                  <span className="text-sm font-normal text-muted"> / 10</span>
                 </dd>
               </div>
 
               <div>
-                <dt className="text-xs uppercase tracking-wider text-slate-400">
+                <dt className="text-xs uppercase tracking-wider text-muted">
                   Issued On
                 </dt>
                 <dd className="mt-1 text-base font-medium text-foreground">
@@ -127,14 +127,14 @@ export default async function VerifyCertificatePage({
               </div>
             </dl>
 
-            <div className="mt-8 rounded-lg border border-surface-border bg-slate-900/50 p-4">
+            <div className="mt-8 rounded-lg border border-surface-border bg-surface p-4">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="text-slate-400">Certificate Code</span>
+                <span className="text-muted">Certificate Code</span>
                 <code className="font-mono font-semibold text-brand-soft">
                   {cert.certCode}
                 </code>
               </div>
-              <p className="mt-2 text-xs text-slate-400">
+              <p className="mt-2 text-xs text-muted">
                 Verified by {verifierLabel}. Earned by passing at least 2 distinct live
                 practice scenarios at 8.0/10 or higher.
               </p>
