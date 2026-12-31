@@ -46,29 +46,29 @@ const DIFFICULTY_LABEL: Record<ScenarioDifficulty, string> = {
   hard: 'Hard',
 };
 const DIFFICULTY_CLASS: Record<ScenarioDifficulty, string> = {
-  easy: 'bg-emerald-900/50 text-emerald-300',
-  medium: 'bg-amber-900/50 text-amber-300',
-  hard: 'bg-rose-900/50 text-rose-300',
+  easy: 'bg-surface text-ok',
+  medium: 'bg-surface text-warn',
+  hard: 'bg-surface text-danger',
 };
 
 export default function LibraryPage() {
   const catalog = getPublicPackCatalog();
 
   return (
-    <div className="min-h-screen app-gradient text-white">
+    <div className="min-h-screen app-gradient text-foreground">
       <TopNav />
 
       <main className="max-w-5xl mx-auto px-6 py-12">
         <WorkspaceSubNav current="/library" />
         {/* Hero — speaks to the operator, not the retail trainee */}
         <div className="text-center mb-14">
-          <p className="text-xs uppercase tracking-widest text-blue-400 mb-3">
+          <p className="text-xs uppercase tracking-widest text-accent mb-3">
             Starter scenario library
           </p>
           <h1 className="text-4xl md:text-5xl font-bold mb-4 tracking-tight">
             Sellable training inventory on day one
           </h1>
-          <p className="text-lg text-slate-300 max-w-2xl mx-auto">
+          <p className="text-lg text-muted max-w-2xl mx-auto">
             Every pack is a per-vertical bundle you can brand and resell — a role
             plus a spread of practice scenarios across difficulty and channel.
             Load a pack into a client workspace and their team can start
@@ -77,12 +77,12 @@ export default function LibraryPage() {
           {/* ICP wedge line — the decided go-to-market focus (E1 decision, issue #16):
               built first for sales-floor enablement and personal-development coaching
               operators; points at the Sales & Motivational Coaching demo line below. */}
-          <p className="mt-5 text-sm text-blue-200/90 max-w-2xl mx-auto">
+          <p className="mt-5 text-sm text-accent max-w-2xl mx-auto">
             Built first for{' '}
-            <strong className="text-white">sales-floor enablement</strong> and{' '}
-            <strong className="text-white">personal-development coaching</strong>{' '}
+            <strong className="text-foreground">sales-floor enablement</strong> and{' '}
+            <strong className="text-foreground">personal-development coaching</strong>{' '}
             operators — start from the{' '}
-            <strong className="text-white">Sales &amp; Motivational Coaching</strong>{' '}
+            <strong className="text-foreground">Sales &amp; Motivational Coaching</strong>{' '}
             demo line below.
           </p>
         </div>
@@ -92,25 +92,25 @@ export default function LibraryPage() {
           {catalog.packs.map((pack) => (
             <section
               key={pack.id}
-              className="p-8 rounded-xl border border-slate-700 bg-slate-800/50"
+              className="p-8 rounded-xl border border-line bg-line"
             >
               <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1">
                 <h2 className="text-2xl font-semibold">{pack.name}</h2>
-                <span className="text-[11px] uppercase tracking-wide text-blue-400">
+                <span className="text-[11px] uppercase tracking-wide text-accent">
                   {pack.vertical}
                 </span>
               </div>
-              <p className="text-sm text-slate-400 mb-4">{pack.description}</p>
+              <p className="text-sm text-muted mb-4">{pack.description}</p>
 
-              <div className="flex flex-wrap items-center gap-3 mb-6 text-xs text-slate-300">
-                <span className="px-2 py-0.5 rounded-full bg-slate-700/70">
+              <div className="flex flex-wrap items-center gap-3 mb-6 text-xs text-muted">
+                <span className="px-2 py-0.5 rounded-full bg-line">
                   Role: {pack.role}
                 </span>
-                <span className="px-2 py-0.5 rounded-full bg-slate-700/70">
+                <span className="px-2 py-0.5 rounded-full bg-line">
                   {pack.scenarioCount} scenarios
                 </span>
                 {pack.modalities.map((m) => (
-                  <span key={m} className="px-2 py-0.5 rounded-full bg-slate-700/70">
+                  <span key={m} className="px-2 py-0.5 rounded-full bg-line">
                     {MODALITY_LABEL[m]}
                   </span>
                 ))}
@@ -120,10 +120,10 @@ export default function LibraryPage() {
                 {pack.scenarios.map((s) => (
                   <li
                     key={s.key}
-                    className="p-4 rounded-lg bg-slate-900/50 border border-slate-800"
+                    className="p-4 rounded-lg bg-surface border border-line"
                   >
                     <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="text-sm font-medium text-slate-100">
+                      <span className="text-sm font-medium text-foreground">
                         {s.name}
                       </span>
                       <span
@@ -132,8 +132,8 @@ export default function LibraryPage() {
                         {DIFFICULTY_LABEL[s.difficulty]}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-400 mb-2">{s.summary}</p>
-                    <span className="text-[11px] text-blue-400">
+                    <p className="text-xs text-muted mb-2">{s.summary}</p>
+                    <span className="text-[11px] text-accent">
                       {MODALITY_LABEL[s.type]}
                     </span>
                   </li>
@@ -144,10 +144,10 @@ export default function LibraryPage() {
         </div>
 
         {/* Footer note — operator framing, no hard-coded money */}
-        <p className="text-center text-xs text-slate-400 mt-12 max-w-2xl mx-auto">
+        <p className="text-center text-xs text-muted mt-12 max-w-2xl mx-auto">
           Packs are a starting point — you can edit every scenario, add your own,
           and set your own retail. Want a vertical that is not here?{' '}
-          <Link href="/auth/signin" className="text-blue-400 hover:underline">
+          <Link href="/auth/signin" className="text-accent hover:underline">
             Onboard your workspace
           </Link>{' '}
           and we will build the pack with you.

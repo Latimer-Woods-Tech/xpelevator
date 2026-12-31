@@ -23,7 +23,7 @@ export function WorkspaceSubNav({ current }: { current?: WorkspaceSurfaceHref })
   return (
     <nav
       aria-label="Workspace sections"
-      className="mb-8 flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/10 bg-black/30 p-1.5"
+      className="mb-8 flex flex-wrap items-center gap-1.5 rounded-2xl border border-line bg-line p-1.5"
     >
       {WORKSPACE_SURFACES.map((item) => {
         const active = item.href === current;
@@ -34,8 +34,8 @@ export function WorkspaceSubNav({ current }: { current?: WorkspaceSurfaceHref })
             aria-current={active ? 'page' : undefined}
             className={`rounded-xl px-3.5 py-1.5 text-xs font-medium transition-colors ${
               active
-                ? 'bg-amber-300/15 border border-amber-300/40 text-amber-200'
-                : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                ? 'bg-warn/15 border border-warn text-warn'
+                : 'text-muted hover:bg-line hover:text-foreground'
             }`}
           >
             {item.label}
