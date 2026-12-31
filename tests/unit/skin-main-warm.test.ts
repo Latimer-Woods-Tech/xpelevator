@@ -152,9 +152,9 @@ describe('composited translucent warning contrast', () => {
   function hexMix(fg: string, bg: string, a: number) {
     return '#' + [1, 3, 5].map((i) => Math.round(parseInt(fg.slice(i, i + 2), 16) * a + parseInt(bg.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, '0')).join('');
   }
-  it.each([['paper', paper], ['dark', dark]])('text-warn on bg-warn/15 over bg and surface >= 4.5 in %s', (_n, p) => {
+  it.each([['paper', paper], ['dark', dark]])('text-warn on bg-warn/15 over bg, surface, and line >= 4.5 in %s', (_n, p) => {
     const warn = p['studio-amber'] ?? paper['studio-amber'];
-    for (const base of ['bg', 'surface']) {
+    for (const base of ['bg', 'surface', 'line']) {
       expect(ratio(warn, hexMix(warn, p[base], 0.15)), `warn/15 on ${base}`).toBeGreaterThanOrEqual(4.5);
     }
   });
