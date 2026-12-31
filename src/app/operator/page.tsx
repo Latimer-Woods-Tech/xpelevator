@@ -335,7 +335,7 @@ function OperatorClients({ orgId, isNew }: { orgId: string; isNew: boolean }) {
           onChange={e => setName(e.target.value)}
           placeholder="New client name (e.g. Northwind Retail)"
           aria-label="New client name"
-          className="flex-1 px-4 py-3 rounded-xl bg-slate-800 border border-slate-600 focus:border-blue-500 focus:outline-none text-sm transition-colors"
+          className="flex-1 px-4 py-3 rounded-xl bg-slate-800 border border-slate-600 focus:border-blue-500 focus:outline-none text-sm text-white placeholder-slate-300 transition-colors"
           required
         />
         <button
@@ -911,7 +911,7 @@ function ColorField({
           onChange={e => onChange(e.target.value)}
           placeholder="#2563eb"
           aria-label={label}
-          className="flex-1 px-4 py-3 rounded-xl bg-slate-800 border border-slate-600 focus:border-blue-500 focus:outline-none text-sm transition-colors"
+          className="flex-1 px-4 py-3 rounded-xl bg-slate-800 border border-slate-600 focus:border-blue-500 focus:outline-none text-sm text-white placeholder-slate-300 transition-colors"
         />
       </div>
     </div>
@@ -1016,7 +1016,7 @@ function BrandingEditor({ orgId }: { orgId: string }) {
                 onChange={e => update('displayName', e.target.value)}
                 placeholder="e.g. Northwind Enablement"
                 aria-label="Brand name"
-                className="mt-1 w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-600 focus:border-blue-500 focus:outline-none text-sm transition-colors"
+                className="mt-1 w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-600 focus:border-blue-500 focus:outline-none text-sm text-white placeholder-slate-300 transition-colors"
               />
             </label>
 
@@ -1028,7 +1028,7 @@ function BrandingEditor({ orgId }: { orgId: string }) {
                 onChange={e => update('logoUrl', e.target.value)}
                 placeholder="https://…/logo.svg"
                 aria-label="Logo URL"
-                className="mt-1 w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-600 focus:border-blue-500 focus:outline-none text-sm transition-colors"
+                className="mt-1 w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-600 focus:border-blue-500 focus:outline-none text-sm text-white placeholder-slate-300 transition-colors"
               />
             </label>
 
