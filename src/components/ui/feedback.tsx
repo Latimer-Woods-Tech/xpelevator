@@ -43,9 +43,9 @@ interface FeedbackApi {
 const FeedbackContext = createContext<FeedbackApi | null>(null);
 
 const TOAST_TONE_CLASS: Record<ToastTone, string> = {
-  success: 'border-emerald-500/40 bg-emerald-950/80 text-emerald-100',
-  error: 'border-rose-500/40 bg-rose-950/80 text-rose-100',
-  info: 'border-sky-500/40 bg-sky-950/80 text-sky-100',
+  success: 'border-ok bg-surface text-ok',
+  error: 'border-danger bg-surface text-danger',
+  info: 'border-accent bg-surface text-accent',
 };
 
 export function FeedbackProvider({ children }: { children: React.ReactNode }) {
@@ -131,18 +131,18 @@ function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-line p-4"
       onClick={onCancel}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={opts.title ?? 'Confirm'}
-        className="w-full max-w-sm rounded-xl border border-surface-border bg-slate-900 p-6 shadow-2xl"
+        className="w-full max-w-sm rounded-xl border border-surface-border bg-surface p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {opts.title && <h2 className="mb-2 text-lg font-semibold">{opts.title}</h2>}
-        <p className="mb-6 text-sm text-slate-300">{opts.message}</p>
+        <p className="mb-6 text-sm text-muted">{opts.message}</p>
         <div className="flex justify-end gap-3">
           <Button variant="ghost" size="sm" onClick={onCancel}>
             {opts.cancelLabel ?? 'Cancel'}

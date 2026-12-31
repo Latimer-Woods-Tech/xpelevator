@@ -137,7 +137,7 @@ function SignInForm() {
   const primaryBtnStyle = primary ? { backgroundColor: primary } : undefined;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 text-white flex items-center justify-center px-4">
+    <div className="min-h-screen app-gradient text-foreground flex items-center justify-center px-4">
       <div className="w-full max-w-sm">
         <div className="text-center mb-8">
           {branding?.logoUrl ? (
@@ -155,14 +155,14 @@ function SignInForm() {
               ) : (
                 <>
                   XP
-                  <span className="text-blue-400" style={accent ? { color: accent } : undefined}>
+                  <span className="text-accent" style={accent ? { color: accent } : undefined}>
                     Elevator
                   </span>
                 </>
               )}
             </Link>
           </h1>
-          <p className="text-slate-400 text-sm">
+          <p className="text-muted text-sm">
             {intentParam === 'operator'
               ? 'Sign in to set up your training workspace'
               : 'Sign in to start your practice'}
@@ -170,32 +170,32 @@ function SignInForm() {
         </div>
 
         {verifying ? (
-          <div className="p-6 rounded-xl bg-slate-800/80 border border-slate-700 text-center">
-            <p className="text-sm text-slate-200 font-medium">Checking your sign-in link…</p>
-            <p className="text-xs text-slate-400 mt-1">You will be signed in automatically.</p>
+          <div className="p-6 rounded-xl bg-line border border-line text-center">
+            <p className="text-sm text-foreground font-medium">Checking your sign-in link…</p>
+            <p className="text-xs text-muted mt-1">You will be signed in automatically.</p>
           </div>
         ) : (
           <>
             {error ? (
               <div
                 role="alert"
-                className="mb-5 p-3.5 rounded-xl bg-red-950/60 border border-red-700/70 text-red-200 text-xs"
+                className="mb-5 p-3.5 rounded-xl bg-surface border border-danger text-danger text-xs"
               >
                 {error}
               </div>
             ) : null}
 
             {sent ? (
-              <div className="mb-6 p-4 rounded-xl bg-emerald-950/60 border border-emerald-700/70 text-emerald-100 text-sm">
+              <div className="mb-6 p-4 rounded-xl bg-surface border border-ok text-ok text-sm">
                 <p className="font-semibold mb-1">Check your email</p>
-                <p className="text-xs text-emerald-200">
+                <p className="text-xs text-ok">
                   We sent a one-click sign-in link to <strong>{email.trim()}</strong>. It works for
                   15 minutes.
                 </p>
                 {devPreviewUrl ? (
-                  <p className="mt-3 pt-3 border-t border-emerald-800 text-xs">
+                  <p className="mt-3 pt-3 border-t border-ok text-xs">
                     Dev preview:{' '}
-                    <a href={devPreviewUrl} className="underline text-blue-300 break-all">
+                    <a href={devPreviewUrl} className="underline text-accent break-all">
                       Open sign-in link
                     </a>
                   </p>
@@ -206,7 +206,7 @@ function SignInForm() {
             {/* Primary: Email Magic Link */}
             <form onSubmit={handleMagicLink} className="space-y-3 mb-6">
               <div>
-                <label htmlFor="email" className="block text-sm text-slate-300 mb-1">
+                <label htmlFor="email" className="block text-sm text-muted mb-1">
                   Work or personal email
                 </label>
                 <input
@@ -216,7 +216,7 @@ function SignInForm() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@company.com"
-                  className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-600 focus:border-blue-500 focus:outline-none text-sm transition-colors"
+                  className="w-full px-4 py-3 rounded-xl bg-line border border-line focus:border-accent focus:outline-none text-sm transition-colors"
                   required
                 />
               </div>
@@ -224,16 +224,16 @@ function SignInForm() {
                 type="submit"
                 disabled={sending || !email.trim()}
                 style={primaryBtnStyle}
-                className="w-full px-5 py-3 bg-blue-600 hover:bg-blue-500 disabled:opacity-60 disabled:cursor-not-allowed rounded-xl text-sm font-semibold transition-colors"
+                className="w-full px-5 py-3 bg-brand hover:bg-brand-strong text-brand-contrast disabled:opacity-60 disabled:cursor-not-allowed rounded-xl text-sm font-semibold transition-colors"
               >
                 {sending ? 'Sending link…' : 'Email me a sign-in link'}
               </button>
             </form>
 
             <div className="flex items-center gap-4 mb-6">
-              <div className="flex-1 h-px bg-slate-700" />
-              <span className="text-slate-400 text-xs">or continue with</span>
-              <div className="flex-1 h-px bg-slate-700" />
+              <div className="flex-1 h-px bg-line" />
+              <span className="text-muted text-xs">or continue with</span>
+              <div className="flex-1 h-px bg-line" />
             </div>
 
             <div className="space-y-3">
@@ -242,7 +242,7 @@ function SignInForm() {
                 type="button"
                 onClick={handleGoogle}
                 disabled={googleLoading}
-                className="w-full flex items-center justify-center gap-3 px-5 py-3 rounded-xl bg-slate-800 border border-slate-600 hover:border-blue-500 transition-all text-sm font-medium disabled:opacity-60"
+                className="w-full flex items-center justify-center gap-3 px-5 py-3 rounded-xl bg-line border border-line hover:border-accent transition-all text-sm font-medium disabled:opacity-60"
               >
                 <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
                   <path
@@ -270,7 +270,7 @@ function SignInForm() {
                 type="button"
                 onClick={handleGitHub}
                 disabled={githubLoading}
-                className="w-full flex items-center justify-center gap-3 px-5 py-3 rounded-xl bg-slate-800 border border-slate-600 hover:border-blue-500 transition-all text-sm font-medium disabled:opacity-60"
+                className="w-full flex items-center justify-center gap-3 px-5 py-3 rounded-xl bg-line border border-line hover:border-accent transition-all text-sm font-medium disabled:opacity-60"
               >
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                   <path d="M12 2C6.477 2 2 6.477 2 12c0 4.418 2.865 8.166 6.839 9.489.5.092.682-.217.682-.482 0-.237-.009-.868-.013-1.703-2.782.604-3.369-1.342-3.369-1.342-.454-1.155-1.11-1.463-1.11-1.463-.908-.62.069-.607.069-.607 1.003.07 1.531 1.03 1.531 1.03.892 1.529 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.11-4.555-4.943 0-1.091.39-1.984 1.029-2.683-.103-.253-.446-1.27.098-2.647 0 0 .84-.269 2.75 1.026A9.578 9.578 0 0 1 12 6.836c.85.004 1.705.115 2.504.337 1.909-1.295 2.747-1.026 2.747-1.026.546 1.377.203 2.394.1 2.647.64.699 1.028 1.592 1.028 2.683 0 3.842-2.339 4.687-4.566 4.935.359.309.678.919.678 1.852 0 1.336-.012 2.415-.012 2.743 0 .267.18.578.688.48C19.138 20.163 22 16.418 22 12c0-5.523-4.477-10-10-10z" />

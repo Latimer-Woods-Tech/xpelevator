@@ -1,17 +1,8 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import Script from "next/script";
 import "./globals.css";
 import { Providers } from "./providers";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+import { AppearanceToggle } from "@/components/AppearanceToggle";
 
 const SITE_URL = "https://xpelevator.com";
 const TITLE = "XPElevator — virtual customer simulator for employee training";
@@ -50,11 +41,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
+    <html lang="en" data-skin="main-street/main-warm">
+      <head>
+        <meta name="theme-color" content="#fdfaf6" />
+        <Script src="/skin-theme.js" strategy="beforeInteractive" />
+      </head>
+      <body className="antialiased">
         <Providers>{children}</Providers>
+        <AppearanceToggle />
       </body>
     </html>
   );

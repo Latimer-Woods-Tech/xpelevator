@@ -37,7 +37,7 @@ export default function SalesLandingPage() {
             <h1 className="text-4xl md:text-5xl font-bold tracking-tight mb-5">
               Give every client team a safe place to practice before live calls
             </h1>
-            <p className="text-lg text-slate-300 mb-8">
+            <p className="text-lg text-muted mb-8">
               Stop watching reps burn real pipeline to learn objection handling. Give clients your
               own branded practice studio at wholesale rates of $9, $19, or $39 per seat/mo, with
               auditable /10 PDF scorecards that prove coaching works.
@@ -62,7 +62,7 @@ export default function SalesLandingPage() {
                 Wholesale margins
               </p>
               <h2 className="text-lg font-semibold mb-2">$9 / $19 / $39 per seat/mo</h2>
-              <p className="text-sm text-slate-300">
+              <p className="text-sm text-muted">
                 Pick chat, browser voice, or full live phone calls. You buy seats wholesale and set
                 your own retail price inside every client retainer.
               </p>
@@ -72,7 +72,7 @@ export default function SalesLandingPage() {
                 Your brand first
               </p>
               <h2 className="text-lg font-semibold mb-2">White-label client workspaces</h2>
-              <p className="text-sm text-slate-300">
+              <p className="text-sm text-muted">
                 Spin up an isolated workspace for each client company, load your own playbooks or
                 our starter packs, and invite reps in minutes.
               </p>
@@ -82,7 +82,7 @@ export default function SalesLandingPage() {
                 Proof for the VP
               </p>
               <h2 className="text-lg font-semibold mb-2">Auditable /10 PDF scorecards</h2>
-              <p className="text-sm text-slate-300">
+              <p className="text-sm text-muted">
                 Every call and chat earns a /10 score tied to the exact transcript lines—easy to
                 export as a clean PDF for client check-ins.
               </p>
@@ -94,7 +94,7 @@ export default function SalesLandingPage() {
             <div className="flex flex-wrap items-baseline justify-between gap-2 mb-6">
               <div>
                 <h2 className="text-2xl font-semibold">Day-one sales packs included</h2>
-                <p className="text-sm text-slate-400">
+                <p className="text-sm text-muted">
                   Import a ready-made pack into any client workspace, then customize it to match
                   their playbook.
                 </p>
@@ -109,8 +109,8 @@ export default function SalesLandingPage() {
                 <Card key={pack.id} className="p-6 flex flex-col">
                   <p className="text-xs text-brand-soft mb-1">{pack.vertical}</p>
                   <h3 className="text-lg font-semibold mb-2">{pack.name}</h3>
-                  <p className="text-xs text-slate-300 mb-4 flex-1">{pack.description}</p>
-                  <p className="text-xs text-slate-400 border-t border-surface-border pt-3">
+                  <p className="text-xs text-muted mb-4 flex-1">{pack.description}</p>
+                  <p className="text-xs text-muted border-t border-surface-border pt-3">
                     {pack.scenarioCount} scenarios · {pack.modalities.join(', ')}
                   </p>
                 </Card>
@@ -123,7 +123,7 @@ export default function SalesLandingPage() {
             <h2 className="text-2xl font-semibold mb-2">
               Launch your next client cohort today
             </h2>
-            <p className="text-sm text-slate-300 max-w-xl mx-auto mb-6">
+            <p className="text-sm text-muted max-w-xl mx-auto mb-6">
               Test a discovery or price-objection call in the sandbox, review the starter packs, or
               open your operator workspace.
             </p>
