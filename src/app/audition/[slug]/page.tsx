@@ -167,56 +167,56 @@ export default function AuditionPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
+    <div className="min-h-screen bg-background text-foreground">
       <ThresholdBreath />
 
       <main className="max-w-3xl mx-auto px-4 py-10">
         {loading && (
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-8 text-center text-slate-300">
+          <div className="rounded-xl border border-line bg-surface p-8 text-center text-muted">
             Loading your role audition...
           </div>
         )}
 
         {!loading && loadError && (
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-8 space-y-3">
-            <h1 className="text-2xl font-semibold text-white">Audition unavailable</h1>
-            <p className="text-slate-300 leading-relaxed">{loadError}</p>
+          <div className="rounded-xl border border-line bg-surface p-8 space-y-3">
+            <h1 className="text-2xl font-semibold text-foreground">Audition unavailable</h1>
+            <p className="text-muted leading-relaxed">{loadError}</p>
           </div>
         )}
 
         {!loading && audition && !started && (
-          <section className="rounded-xl border border-slate-800 bg-slate-900/80 p-6 sm:p-8 space-y-6">
+          <section className="rounded-xl border border-line bg-surface p-6 sm:p-8 space-y-6">
             <div className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
+              <p className="text-xs font-semibold uppercase tracking-wider text-ok">
                 Role Audition · {audition.roleName}
               </p>
-              <h1 className="text-2xl sm:text-3xl font-semibold text-white">
+              <h1 className="text-2xl sm:text-3xl font-semibold text-foreground">
                 {audition.title}
               </h1>
-              <p className="text-slate-300 leading-relaxed">
+              <p className="text-muted leading-relaxed">
                 This short practice conversation takes about three minutes. You will reply to a
                 simulated customer across three turns, just like you would on the job. There are no
                 trick questions — respond clearly, calmly, and in your own words.
               </p>
             </div>
 
-            <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-4 space-y-2">
+            <div className="rounded-lg border border-line bg-background p-4 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-medium text-white">
+                <span className="text-sm font-medium text-foreground">
                   {audition.scenario.customerName}
                 </span>
-                <span className="text-xs text-slate-400">
+                <span className="text-xs text-muted">
                   {audition.scenario.customerRole}
                 </span>
               </div>
-              <p className="text-sm text-slate-300">{audition.scenario.context}</p>
+              <p className="text-sm text-muted">{audition.scenario.context}</p>
             </div>
 
             <form onSubmit={handleStart} className="space-y-4">
               <div>
                 <label
                   htmlFor="candidate-name"
-                  className="block text-sm font-medium text-slate-200 mb-1"
+                  className="block text-sm font-medium text-foreground mb-1"
                 >
                   Your full name
                 </label>
@@ -228,14 +228,14 @@ export default function AuditionPage() {
                   value={candidateName}
                   onChange={(e) => setCandidateName(e.target.value)}
                   placeholder="Alex Rivera"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-lg border border-line bg-background px-3.5 py-2.5 text-foreground placeholder:text-muted focus:border-ok focus:outline-none"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="candidate-email"
-                  className="block text-sm font-medium text-slate-200 mb-1"
+                  className="block text-sm font-medium text-foreground mb-1"
                 >
                   Your email address
                 </label>
@@ -246,19 +246,19 @@ export default function AuditionPage() {
                   value={candidateEmail}
                   onChange={(e) => setCandidateEmail(e.target.value)}
                   placeholder="alex@example.com"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-lg border border-line bg-background px-3.5 py-2.5 text-foreground placeholder:text-muted focus:border-ok focus:outline-none"
                 />
               </div>
 
               {intakeError && (
-                <p role="alert" className="text-sm text-rose-400">
+                <p role="alert" className="text-sm text-danger">
                   {intakeError}
                 </p>
               )}
 
               <button
                 type="submit"
-                className="w-full sm:w-auto rounded-lg bg-emerald-500 px-6 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-400 transition-colors"
+                className="w-full sm:w-auto rounded-lg bg-brand px-6 py-2.5 text-sm font-semibold text-brand-contrast hover:bg-brand-strong transition-colors"
               >
                 Start 3-turn conversation
               </button>
@@ -268,14 +268,14 @@ export default function AuditionPage() {
 
         {!loading && audition && started && (
           <section className="space-y-6">
-            <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+            <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
+                <p className="text-xs font-semibold uppercase tracking-wider text-ok">
                   {audition.roleName}
                 </p>
-                <h1 className="text-xl font-semibold text-white">{audition.title}</h1>
+                <h1 className="text-xl font-semibold text-foreground">{audition.title}</h1>
               </div>
-              <span className="rounded-full border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-medium text-slate-200">
+              <span className="rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-foreground">
                 {scorecard ? 'Completed' : `Turn ${Math.min(turn + 1, maxTurns)} of ${maxTurns}`}
               </span>
             </header>
@@ -286,11 +286,11 @@ export default function AuditionPage() {
                   key={`${msg.role}-${idx}`}
                   className={`rounded-xl p-4 border ${
                     msg.role === 'customer'
-                      ? 'border-slate-800 bg-slate-900/80 text-slate-100'
-                      : 'border-emerald-800/60 bg-emerald-950/40 text-emerald-50 ml-6'
+                      ? 'border-line bg-surface text-foreground'
+                      : 'border-ok bg-surface text-ok ml-6'
                   }`}
                 >
-                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted mb-1">
                     {msg.role === 'customer' ? audition.scenario.customerName : candidateName.trim()}
                   </p>
                   <p className="text-sm leading-relaxed whitespace-pre-wrap">{msg.content}</p>
@@ -300,7 +300,7 @@ export default function AuditionPage() {
 
             {!scorecard && (
               <form onSubmit={handleSendTurn} className="space-y-3">
-                <label htmlFor="candidate-reply" className="block text-sm font-medium text-slate-200">
+                <label htmlFor="candidate-reply" className="block text-sm font-medium text-foreground">
                   Your reply
                 </label>
                 <textarea
@@ -311,20 +311,20 @@ export default function AuditionPage() {
                   onChange={(e) => setDraft(e.target.value)}
                   disabled={submitting}
                   placeholder="Write how you would respond in real life..."
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-lg border border-line bg-surface px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted focus:border-ok focus:outline-none"
                 />
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <span className="text-xs text-slate-400">{draft.length} / 800 characters</span>
+                  <span className="text-xs text-muted">{draft.length} / 800 characters</span>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="rounded-lg bg-emerald-500 px-5 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 transition-colors"
+                    className="rounded-lg bg-brand px-5 py-2 text-sm font-semibold text-brand-contrast hover:bg-brand-strong disabled:opacity-50 transition-colors"
                   >
                     {submitting ? 'Sending...' : 'Send reply'}
                   </button>
                 </div>
                 {turnError && (
-                  <p role="alert" className="text-sm text-rose-400">
+                  <p role="alert" className="text-sm text-danger">
                     {turnError}
                   </p>
                 )}
@@ -332,26 +332,26 @@ export default function AuditionPage() {
             )}
 
             {scorecard && (
-              <div className="rounded-xl border border-emerald-700/60 bg-slate-900/90 p-6 space-y-5">
+              <div className="rounded-xl border border-ok bg-surface p-6 space-y-5">
                 <div className="flex flex-wrap items-baseline justify-between gap-3">
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-ok">
                       Audition complete
                     </p>
-                    <h2 className="text-2xl font-semibold text-white">
+                    <h2 className="text-2xl font-semibold text-foreground">
                       Thank you, {candidateName.trim()}
                     </h2>
                   </div>
                   <div className="text-right">
-                    <p className="text-xs text-slate-400">Overall score</p>
-                    <p className="text-3xl font-bold text-emerald-400">
+                    <p className="text-xs text-muted">Overall score</p>
+                    <p className="text-3xl font-bold text-ok">
                       {scorecard.overallScore.toFixed(1)}
-                      <span className="text-base font-normal text-slate-400"> / 10</span>
+                      <span className="text-base font-normal text-muted"> / 10</span>
                     </p>
                   </div>
                 </div>
 
-                <p className="text-sm text-slate-300 leading-relaxed">
+                <p className="text-sm text-muted leading-relaxed">
                   Your responses have been recorded for the hiring team. Here is a clear summary of
                   how your conversation landed.
                 </p>
@@ -360,34 +360,34 @@ export default function AuditionPage() {
                   {scorecard.criteriaScores.map((c) => (
                     <div
                       key={c.id}
-                      className="rounded-lg border border-slate-800 bg-slate-950/70 p-3.5 space-y-1.5"
+                      className="rounded-lg border border-line bg-background p-3.5 space-y-1.5"
                     >
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-xs font-semibold text-slate-200">{c.label}</span>
-                        <span className="text-sm font-bold text-emerald-400">
+                        <span className="text-xs font-semibold text-foreground">{c.label}</span>
+                        <span className="text-sm font-bold text-ok">
                           {c.score.toFixed(1)}/10
                         </span>
                       </div>
-                      <p className="text-xs text-slate-400 leading-relaxed">{c.feedback}</p>
+                      <p className="text-xs text-muted leading-relaxed">{c.feedback}</p>
                     </div>
                   ))}
                 </div>
 
-                <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-4 space-y-2">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                <div className="rounded-lg border border-line bg-background p-4 space-y-2">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted">
                     Turning point in your conversation
                   </p>
-                  <p className="text-sm italic text-slate-200">
+                  <p className="text-sm italic text-foreground">
                     &ldquo;{scorecard.turningPointQuote}&rdquo;
                   </p>
-                  <p className="text-xs text-slate-300 pt-1">
-                    <span className="font-semibold text-emerald-400">Coaching note:</span>{' '}
+                  <p className="text-xs text-muted pt-1">
+                    <span className="font-semibold text-ok">Coaching note:</span>{' '}
                     {scorecard.nextStepTip}
                   </p>
                 </div>
 
                 {submissionId && (
-                  <p className="text-xs text-slate-500">Receipt reference: {submissionId}</p>
+                  <p className="text-xs text-muted">Receipt reference: {submissionId}</p>
                 )}
               </div>
             )}

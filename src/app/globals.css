@@ -25,23 +25,110 @@
    White-label: override --brand / --brand-strong / --brand-contrast per org to
    change the accent everywhere. */
 :root {
-  --background: #07090f;                  /* Obsidian studio canvas */
-  --foreground: #f4f5f7;                  /* Bone ink */
+  /* Certified skin main-street/main-warm — Paper (light) is the default. */
+  --bg: #fdfaf6;
+  --surface: #f4ece1;
+  --ink: #25201b;
+  --muted: #5f544a;
+  --line: #e3d6c4;
+  --brand: #9a3412;
+  --accent: #115e59;
 
-  --surface: rgba(17, 22, 34, 0.72);      /* Smoked studio glass */
-  --surface-border: rgba(255, 255, 255, 0.08);
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --surface-border: var(--line);
   --surface-hover-border: var(--brand);
 
-  --brand: #3b82f6;                       /* primary accent (white-label overridable) */
-  --brand-strong: #2563eb;                /* hover/active */
-  --brand-soft: #60a5fa;                  /* wordmark accent */
-  --brand-contrast: #ffffff;              /* text on brand */
+  --brand-strong: #7c2a0e;                /* hover/active */
+  --brand-soft: var(--accent);            /* wordmark accent */
+  --brand-contrast: #fdfaf6;              /* text on brand */
 
-  /* Midnight Studio craft accents */
-  --studio-tungsten: #e5b567;             /* warm tungsten highlight */
-  --studio-emerald: #22c55e;              /* live / answer call */
-  --studio-amber: #f59e0b;                /* tension: guarded */
-  --studio-crimson: #ef4444;              /* tension: heated / hang up */
+  --studio-tungsten: #92400e;
+  --studio-emerald: #166534;
+  --studio-amber: #78350f;
+  --studio-crimson: #b91c1c;
+
+  --font-head: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --font-body: "Avenir Next", "Segoe UI", Helvetica, sans-serif;
+}
+
+/* rose-noir Dark: explicit, or System mode on a dark-preferring device. */
+/* Explicit Light: crisp white main-warm tokens, every pair >= 4.5:1. */
+:root[data-mode="light"] {
+  --bg: #ffffff;
+  --surface: #f7f3ed;
+  --ink: #25201b;
+  --muted: #5f544a;
+  --line: #ddd0bd;
+  --brand: #9a3412;
+  --accent: #115e59;
+  --brand-strong: #7c2a0e;
+  --brand-contrast: #fdfaf6;
+  --studio-tungsten: #92400e;
+  --studio-emerald: #166534;
+  --studio-amber: #78350f;
+  --studio-crimson: #b91c1c;
+}
+
+:root[data-mode="dark"] {
+  --bg: #1c1417;
+  --surface: #2a1d22;
+  --ink: #f6ece8;
+  --muted: #cbb4b2;
+  --line: #42303a;
+  --brand: #e6b8a2;
+  --accent: #d98aa0;
+  --brand-strong: #f0cdbb;
+  --brand-contrast: #1c1417;
+  --studio-tungsten: #e6b8a2;
+  --studio-emerald: #86efac;
+  --studio-amber: #fcd34d;
+  --studio-crimson: #fca5a5;
+}
+
+/* No-JS fallback: follow the OS before skin-theme.js sets data-mode.
+   Must define the exact same variable set as :root[data-mode="dark"] above
+   (parity asserted in tests/unit/skin-main-warm.test.ts). */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode="paper"]):not([data-mode="light"]) {
+    --bg: #1c1417;
+    --surface: #2a1d22;
+    --ink: #f6ece8;
+    --muted: #cbb4b2;
+    --line: #42303a;
+    --brand: #e6b8a2;
+    --accent: #d98aa0;
+    --brand-strong: #f0cdbb;
+    --brand-contrast: #1c1417;
+    --studio-tungsten: #e6b8a2;
+    --studio-emerald: #86efac;
+    --studio-amber: #fcd34d;
+    --studio-crimson: #fca5a5;
+  }
+}
+
+/* Pinned dark surface (call simulator): re-scopes the dark token set so every
+   child resolves dark tokens regardless of Paper/Light/Dark/no-JS mode. */
+.skin-pin-dark {
+  --bg: #1c1417;
+  --surface: #2a1d22;
+  --ink: #f6ece8;
+  --muted: #cbb4b2;
+  --line: #42303a;
+  --brand: #e6b8a2;
+  --accent: #d98aa0;
+  --brand-strong: #f0cdbb;
+  --brand-contrast: #1c1417;
+  --studio-tungsten: #e6b8a2;
+  --studio-emerald: #86efac;
+  --studio-amber: #fcd34d;
+  --studio-crimson: #fca5a5;
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --surface-border: var(--line);
+  --brand-soft: var(--accent);
+  color: var(--ink);
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -53,8 +140,18 @@
   --color-brand-contrast: var(--brand-contrast);
   --color-surface: var(--surface);
   --color-surface-border: var(--surface-border);
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-line: var(--line);
+  --color-ok: var(--studio-emerald);
+  --color-warn: var(--studio-amber);
+  --color-danger: var(--studio-crimson);
+  --font-sans: var(--font-body);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-head);
 }
 
 body {
@@ -63,13 +160,11 @@ body {
   font-family: var(--font-sans);
 }
 
-/* App background gradient — Obsidian Midnight Studio canvas */
+/* App background gradient */
 .app-gradient {
   background-color: var(--background);
   background-image:
-    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(229, 181, 103, 0.08), transparent 60%),
-    radial-gradient(ellipse 60% 40% at 80% 100%, rgba(59, 130, 246, 0.07), transparent 60%),
-    linear-gradient(180deg, #0b101d 0%, var(--background) 45%, #07090f 100%);
+    linear-gradient(180deg, var(--surface) 0%, var(--background) 45%, var(--background) 100%);
 }
 
 /* Smoked studio glass surface */
@@ -97,5 +192,63 @@ body {
   .studio-orb-idle,
   .studio-call-pulse {
     animation: none;
+  }
+}
+
+/* Appearance toggle */
+.appearance {
+  position: fixed;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  z-index: 50;
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--surface);
+}
+.appearance button {
+  padding: 0.25rem 0.625rem;
+  border: 1px solid transparent;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.appearance button[aria-pressed="true"] {
+  background: var(--brand);
+  color: var(--brand-contrast);
+}
+.appearance button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Accessible placeholders: >= 4.5:1 against the field background in Light,
+   Paper and Dark. In the base layer so explicit placeholder-* utilities
+   (hard-dark admin/call fields) still win. */
+@layer base {
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+
+  .skin-pin-dark input::placeholder,
+  .skin-pin-dark textarea::placeholder {
+    color: #cbb4b2;
+    opacity: 1;
+  }
+
+  /* Fixed dark-background fields: keep text/placeholder AA in every skin mode. */
+  :is(input, textarea):is([class*="bg-slate-7"], [class*="bg-slate-8"], [class*="bg-slate-9"], [class*="bg-neutral-8"], [class*="bg-neutral-9"], [class*="bg-black"]) {
+    color: #f6ece8;
+  }
+  :is(input, textarea):is([class*="bg-slate-7"], [class*="bg-slate-8"], [class*="bg-slate-9"], [class*="bg-neutral-8"], [class*="bg-neutral-9"], [class*="bg-black"])::placeholder {
+    color: #cbd5e1;
+    opacity: 1;
   }
 }

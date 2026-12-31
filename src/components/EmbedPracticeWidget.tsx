@@ -11,9 +11,9 @@ const SIGNIN_URL = 'https://xpelevator.com/auth/signin';
 const MAX_CHARS = 1000;
 
 const DIFFICULTY_STYLES: Record<string, string> = {
-  easy: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-  medium: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-  hard: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+  easy: 'bg-surface text-ok border-ok',
+  medium: 'bg-surface text-warn border-warn',
+  hard: 'bg-surface text-danger border-danger',
 };
 
 export function EmbedPracticeWidget({ scenarioId }: EmbedPracticeWidgetProps) {
@@ -123,8 +123,8 @@ export function EmbedPracticeWidget({ scenarioId }: EmbedPracticeWidgetProps) {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-950 p-3 text-slate-300">
-        <div className="w-full max-w-xl rounded-xl border border-slate-800 bg-slate-900 p-5 text-center text-sm">
+      <div className="flex min-h-screen items-center justify-center bg-background p-3 text-muted">
+        <div className="w-full max-w-xl rounded-xl border border-line bg-surface p-5 text-center text-sm">
           Loading practice conversation...
         </div>
       </div>
@@ -133,15 +133,15 @@ export function EmbedPracticeWidget({ scenarioId }: EmbedPracticeWidgetProps) {
 
   if (!scenario) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-950 p-3 text-slate-200">
-        <div className="w-full max-w-xl rounded-xl border border-slate-800 bg-slate-900 p-5 text-center">
-          <p className="text-sm font-medium text-rose-300">
+      <div className="flex min-h-screen items-center justify-center bg-background p-3 text-foreground">
+        <div className="w-full max-w-xl rounded-xl border border-line bg-surface p-5 text-center">
+          <p className="text-sm font-medium text-danger">
             {error || 'This practice scenario could not be found.'}
           </p>
           <button
             type="button"
             onClick={() => void loadScenario()}
-            className="mt-3 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-100 hover:bg-slate-700"
+            className="mt-3 rounded-lg bg-line px-3 py-1.5 text-xs font-medium text-foreground hover:bg-line"
           >
             Try again
           </button>
@@ -152,22 +152,22 @@ export function EmbedPracticeWidget({ scenarioId }: EmbedPracticeWidgetProps) {
 
   const turnsRemaining = Math.max(0, maxTurns - turnCount);
   const badgeClass =
-    DIFFICULTY_STYLES[scenario.difficulty] ?? 'bg-slate-800 text-slate-300 border-slate-700';
+    DIFFICULTY_STYLES[scenario.difficulty] ?? 'bg-line text-muted border-line';
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-950 p-3 text-slate-100">
+    <div className="flex min-h-screen flex-col bg-background p-3 text-foreground">
       <section
         aria-label="Practice customer conversation"
-        className="mx-auto flex w-full max-w-xl flex-1 flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900 shadow-lg"
+        className="mx-auto flex w-full max-w-xl flex-1 flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-lg"
       >
         {/* Compact header */}
-        <header className="flex items-start justify-between gap-3 border-b border-slate-800 px-4 py-3">
+        <header className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
           <div className="min-w-0">
-            <p className="truncate text-[11px] font-medium uppercase tracking-wider text-slate-400">
+            <p className="truncate text-[11px] font-medium uppercase tracking-wider text-muted">
               {scenario.packName}
             </p>
-            <h1 className="truncate text-sm font-semibold text-white">{scenario.title}</h1>
-            <p className="truncate text-xs text-slate-400">{scenario.customerRole}</p>
+            <h1 className="truncate text-sm font-semibold text-foreground">{scenario.title}</h1>
+            <p className="truncate text-xs text-muted">{scenario.customerRole}</p>
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1">
             <span
@@ -175,7 +175,7 @@ export function EmbedPracticeWidget({ scenarioId }: EmbedPracticeWidgetProps) {
             >
               {scenario.difficulty}
             </span>
-            <span className="text-[11px] text-slate-400">
+            <span className="text-[11px] text-muted">
               {done
                 ? 'Practice complete'
                 : `${turnsRemaining} ${turnsRemaining === 1 ? 'turn' : 'turns'} left`}
@@ -192,14 +192,14 @@ export function EmbedPracticeWidget({ scenarioId }: EmbedPracticeWidgetProps) {
                 key={idx}
                 className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
               >
-                <span className="mb-1 text-[10px] font-medium uppercase tracking-wide text-slate-500">
+                <span className="mb-1 text-[10px] font-medium uppercase tracking-wide text-muted">
                   {isUser ? 'You' : 'Customer'}
                 </span>
                 <div
                   className={`max-w-[85%] rounded-xl px-3.5 py-2.5 text-sm leading-relaxed ${
                     isUser
-                      ? 'bg-blue-600 text-white'
-                      : 'border border-slate-700/80 bg-slate-800/90 text-slate-100'
+                      ? 'bg-brand text-brand-contrast'
+                      : 'border border-line bg-line text-foreground'
                   }`}
                 >
                   {msg.content}
@@ -210,7 +210,7 @@ export function EmbedPracticeWidget({ scenarioId }: EmbedPracticeWidgetProps) {
 
           {sending && (
             <div className="flex items-start">
-              <div className="rounded-xl border border-slate-700/80 bg-slate-800/70 px-3.5 py-2 text-xs text-slate-400">
+              <div className="rounded-xl border border-line bg-line px-3.5 py-2 text-xs text-muted">
                 Customer is replying...
               </div>
             </div>
@@ -223,7 +223,7 @@ export function EmbedPracticeWidget({ scenarioId }: EmbedPracticeWidgetProps) {
         {error && (
           <div
             role="alert"
-            className="mx-4 mb-2 rounded-lg border border-rose-500/40 bg-rose-950/60 px-3 py-2 text-xs text-rose-200"
+            className="mx-4 mb-2 rounded-lg border border-danger bg-surface px-3 py-2 text-xs text-danger"
           >
             {error}
           </div>
@@ -231,11 +231,11 @@ export function EmbedPracticeWidget({ scenarioId }: EmbedPracticeWidgetProps) {
 
         {/* Footer: input form or completion CTA */}
         {done ? (
-          <div className="border-t border-slate-800 bg-slate-900/95 px-4 py-3.5">
-            <p className="text-xs font-medium text-emerald-300">
+          <div className="border-t border-line bg-surface px-4 py-3.5">
+            <p className="text-xs font-medium text-ok">
               Nice work! You finished this 3-turn practice round.
             </p>
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs text-muted">
               Sign in to XPElevator to get full scorecards, voice calls, and your full team library.
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -243,14 +243,14 @@ export function EmbedPracticeWidget({ scenarioId }: EmbedPracticeWidgetProps) {
                 href={SIGNIN_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-blue-500"
+                className="inline-flex items-center justify-center rounded-lg bg-brand px-3.5 py-2 text-xs font-semibold text-brand-contrast transition hover:bg-brand-strong"
               >
                 Continue on XPElevator
               </a>
               <button
                 type="button"
                 onClick={() => void loadScenario()}
-                className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-slate-700"
+                className="rounded-lg border border-line bg-line px-3 py-2 text-xs font-medium text-foreground transition hover:bg-line"
               >
                 Practice again
               </button>
@@ -259,7 +259,7 @@ export function EmbedPracticeWidget({ scenarioId }: EmbedPracticeWidgetProps) {
         ) : (
           <form
             onSubmit={handleSubmit}
-            className="border-t border-slate-800 bg-slate-900/95 px-3 py-2.5"
+            className="border-t border-line bg-surface px-3 py-2.5"
           >
             <div className="flex items-end gap-2">
               <textarea
@@ -273,17 +273,17 @@ export function EmbedPracticeWidget({ scenarioId }: EmbedPracticeWidgetProps) {
                 disabled={sending}
                 placeholder="Type how you would respond to the customer..."
                 aria-label="Your reply to the customer"
-                className="flex-1 resize-none rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-blue-500 focus:outline-none disabled:opacity-60"
+                className="flex-1 resize-none rounded-lg border border-line bg-background px-3 py-2 text-sm text-foreground placeholder-[var(--muted)] focus:border-accent focus:outline-none disabled:opacity-60"
               />
               <button
                 type="submit"
                 disabled={sending || input.trim().length === 0}
-                className="shrink-0 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+                className="shrink-0 rounded-lg bg-brand px-3.5 py-2 text-xs font-semibold text-brand-contrast transition hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {sending ? 'Sending...' : 'Send'}
               </button>
             </div>
-            <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
+            <div className="mt-1 flex items-center justify-between text-[11px] text-muted">
               <span className="hidden sm:inline">Press Enter to send</span>
               <span className="ml-auto">
                 {input.length}/{MAX_CHARS}

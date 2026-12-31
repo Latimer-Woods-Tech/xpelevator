@@ -59,7 +59,7 @@ const ONBOARDING_STEPS: ReadonlyArray<{ title: string; body: React.ReactNode }> 
     body: (
       <>
         An empty workspace has nothing to sell. Import a per-vertical{' '}
-        <Link href="/library" className="text-blue-400 hover:underline">
+        <Link href="/library" className="text-accent hover:underline">
           scenario pack
         </Link>{' '}
         — a role plus a spread of scenarios across difficulty and modality — to
@@ -85,20 +85,20 @@ export default function ResourcesPage() {
   const catalog = getPublicPlanCatalog();
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 text-white">
+    <div className="min-h-screen app-gradient text-foreground">
       {/* Header bar — mirrors /pricing */}
-      <header className="border-b border-slate-800">
+      <header className="border-b border-line">
         <div className="max-w-5xl mx-auto px-6 py-3 flex items-center justify-between">
           <Link href="/" className="text-sm font-semibold">
-            XP<span className="text-blue-400">Elevator</span>
+            XP<span className="text-accent">Elevator</span>
           </Link>
           <nav className="flex items-center gap-4 text-xs">
-            <Link href="/pricing" className="text-slate-300 hover:text-blue-300 transition-colors">
+            <Link href="/pricing" className="text-muted hover:text-accent transition-colors">
               Pricing
             </Link>
             <Link
               href="/auth/signin"
-              className="px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-600 transition-colors"
+              className="px-3 py-1.5 rounded-lg bg-brand hover:bg-brand-strong text-brand-contrast transition-colors"
             >
               Sign in
             </Link>
@@ -109,13 +109,13 @@ export default function ResourcesPage() {
       <main className="max-w-3xl mx-auto px-6 py-16">
         {/* Hero — operator-facing, educational framing */}
         <div className="mb-14">
-          <p className="text-xs uppercase tracking-widest text-blue-400 mb-3">
+          <p className="text-xs uppercase tracking-widest text-accent mb-3">
             Operator guide
           </p>
           <h1 className="text-4xl md:text-5xl font-bold mb-4 tracking-tight">
             How the channel model works
           </h1>
-          <p className="text-lg text-slate-300">
+          <p className="text-lg text-muted">
             XPElevator is built for the operator — a training consultancy, agency,
             or enablement / L&amp;D shop that owns end-client relationships. You buy
             trainee seats at wholesale, brand the experience as your own, and set
@@ -127,7 +127,7 @@ export default function ResourcesPage() {
         {/* What you're reselling */}
         <section className="mb-12">
           <h2 className="text-2xl font-semibold mb-3">What you resell</h2>
-          <p className="text-slate-300 leading-relaxed">
+          <p className="text-muted leading-relaxed">
             The product is conversation practice as sellable inventory. A trainee
             runs a simulated customer conversation — a persona with a concealed
             objective and a difficulty — then gets scored out of ten against your
@@ -142,7 +142,7 @@ export default function ResourcesPage() {
         {/* The channel — wholesale to retail */}
         <section className="mb-12">
           <h2 className="text-2xl font-semibold mb-3">Wholesale in, your retail out</h2>
-          <p className="text-slate-300 leading-relaxed mb-4">
+          <p className="text-muted leading-relaxed mb-4">
             You buy seats at wholesale and resell at whatever retail you choose —
             the platform never sells to your end customers directly. A seat is one
             active trainee for one month, billed per active trainee, cancellable
@@ -150,10 +150,10 @@ export default function ResourcesPage() {
             through the shared billing platform, so once your workspace is stood
             up the collection runs itself.
           </p>
-          <p className="text-slate-300 leading-relaxed">
+          <p className="text-muted leading-relaxed">
             Wholesale rates are set per operator agreement, so no price is quoted
             on this page. See the{' '}
-            <Link href="/pricing" className="text-blue-400 hover:underline">
+            <Link href="/pricing" className="text-accent hover:underline">
               seat pricing
             </Link>{' '}
             surface for the tiers and to start onboarding your workspace.
@@ -163,7 +163,7 @@ export default function ResourcesPage() {
         {/* Seat tiers — read from the catalog, no money */}
         <section className="mb-12">
           <h2 className="text-2xl font-semibold mb-3">Seat tiers</h2>
-          <p className="text-slate-300 leading-relaxed mb-6">
+          <p className="text-muted leading-relaxed mb-6">
             Seats come in three cumulative tiers — each higher tier includes every
             practice modality of the tiers below it. You choose which tier each of
             your client orgs runs on.
@@ -172,20 +172,20 @@ export default function ResourcesPage() {
             {catalog.tiers.map((tier) => (
               <li
                 key={tier.id}
-                className="rounded-xl border border-slate-700 bg-slate-800/50 p-5"
+                className="rounded-xl border border-line bg-line p-5"
               >
                 <div className="flex items-baseline justify-between mb-2">
                   <h3 className="text-lg font-semibold">{tier.name}</h3>
-                  <span className="text-[11px] uppercase tracking-wide text-slate-400">
+                  <span className="text-[11px] uppercase tracking-wide text-muted">
                     Seat tier
                   </span>
                 </div>
-                <p className="text-sm text-slate-400 mb-3">{tier.description}</p>
+                <p className="text-sm text-muted mb-3">{tier.description}</p>
                 <ul className="flex flex-wrap gap-2">
                   {tier.modalities.map((m) => (
                     <li
                       key={m}
-                      className="text-xs px-2.5 py-1 rounded-full bg-blue-950/50 border border-blue-800/60 text-slate-200"
+                      className="text-xs px-2.5 py-1 rounded-full bg-surface border border-accent text-foreground"
                     >
                       {MODALITY_LABEL[m]}
                     </li>
@@ -194,13 +194,13 @@ export default function ResourcesPage() {
               </li>
             ))}
           </ol>
-          <p className="text-xs text-slate-400 mt-4">{catalog.billing.note}</p>
+          <p className="text-xs text-muted mt-4">{catalog.billing.note}</p>
         </section>
 
         {/* White-label */}
         <section className="mb-12">
           <h2 className="text-2xl font-semibold mb-3">Make it yours</h2>
-          <p className="text-slate-300 leading-relaxed">
+          <p className="text-muted leading-relaxed">
             Each operator workspace carries its own brand — name, logo, and colors
             — so trainees see your identity, not the platform&apos;s. You create
             and manage the client orgs beneath you, and the client-facing surfaces
@@ -211,12 +211,12 @@ export default function ResourcesPage() {
         {/* Scenario packs as inventory */}
         <section className="mb-12">
           <h2 className="text-2xl font-semibold mb-3">Scenario packs are your inventory</h2>
-          <p className="text-slate-300 leading-relaxed">
+          <p className="text-muted leading-relaxed">
             Per-vertical scenario packs give a brand-new workspace something to
             sell on day one. A pack bundles a role with a spread of scenarios
             across difficulty and modality; importing one materializes ready-to-run
             practice for your trainees. Browse the starter{' '}
-            <Link href="/library" className="text-blue-400 hover:underline">
+            <Link href="/library" className="text-accent hover:underline">
               scenario library
             </Link>{' '}
             to see what a pack contains — the trainee-facing summary only; the
@@ -232,13 +232,13 @@ export default function ResourcesPage() {
               <li key={step.title} className="flex gap-4">
                 <span
                   aria-hidden="true"
-                  className="flex-none w-8 h-8 rounded-full bg-blue-700 text-white text-sm font-semibold flex items-center justify-center"
+                  className="flex-none w-8 h-8 rounded-full bg-brand text-brand-contrast text-sm font-semibold flex items-center justify-center"
                 >
                   {i + 1}
                 </span>
                 <div>
                   <h3 className="text-lg font-semibold mb-1">{step.title}</h3>
-                  <p className="text-sm text-slate-300 leading-relaxed">{step.body}</p>
+                  <p className="text-sm text-muted leading-relaxed">{step.body}</p>
                 </div>
               </li>
             ))}
@@ -246,22 +246,22 @@ export default function ResourcesPage() {
         </section>
 
         {/* Closing pointer — navigational, no CTA fluff */}
-        <section className="rounded-xl border border-blue-800/60 bg-blue-950/30 p-8">
+        <section className="rounded-xl border border-accent bg-surface p-8">
           <h2 className="text-xl font-semibold mb-2">Ready to stand up a workspace?</h2>
-          <p className="text-sm text-slate-300 mb-5">
+          <p className="text-sm text-muted mb-5">
             Review the seat tiers on the pricing page, then sign in to create your
             operator workspace and its first client org.
           </p>
           <div className="flex flex-wrap gap-3">
             <Link
               href="/pricing"
-              className="text-sm font-medium px-4 py-2.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white transition-colors"
+              className="text-sm font-medium px-4 py-2.5 rounded-lg bg-line hover:bg-surface text-foreground transition-colors"
             >
               View seat pricing
             </Link>
             <Link
               href="/auth/signin"
-              className="text-sm font-medium px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition-colors"
+              className="text-sm font-medium px-4 py-2.5 rounded-lg bg-brand hover:bg-brand-strong text-brand-contrast transition-colors"
             >
               Sign in to onboard
             </Link>

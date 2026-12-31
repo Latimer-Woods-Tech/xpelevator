@@ -780,7 +780,7 @@ export default function VoiceChatInterface({
                   placeholder="Type your response…"
                   disabled={sending}
                   autoComplete="off"
-                  className="flex-1 bg-slate-900/90 border border-white/15 rounded-xl px-4 py-3 text-white text-sm placeholder-slate-500 focus:border-amber-300/60 focus:outline-none disabled:opacity-50"
+                  className="flex-1 bg-slate-900/90 border border-white/15 rounded-xl px-4 py-3 text-white text-sm placeholder-slate-300 focus:border-amber-300/60 focus:outline-none disabled:opacity-50"
                 />
                 <button
                   type="submit"

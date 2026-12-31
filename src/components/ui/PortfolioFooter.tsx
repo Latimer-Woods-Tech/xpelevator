@@ -21,7 +21,7 @@ export function PortfolioFooter({ currentId = 'xpelevator' }: { currentId?: stri
     <footer className="mt-24 border-t border-surface-border py-10">
       <Container>
         <nav aria-label="Other Latimer Woods properties">
-          <p className="mb-4 text-xs uppercase tracking-widest text-slate-400">
+          <p className="mb-4 text-xs uppercase tracking-widest text-muted">
             More from Latimer Woods
           </p>
           <ul className="flex flex-wrap gap-x-6 gap-y-3">
@@ -30,7 +30,7 @@ export function PortfolioFooter({ currentId = 'xpelevator' }: { currentId?: stri
                 <a
                   href={`${property.url}?utm_source=${currentId}&utm_medium=portfolio-footer&utm_campaign=cross-property`}
                   title={property.blurb}
-                  className="text-sm text-slate-400 transition-colors hover:text-brand-soft"
+                  className="text-sm text-muted transition-colors hover:text-brand-soft"
                 >
                   {property.name}
                 </a>
