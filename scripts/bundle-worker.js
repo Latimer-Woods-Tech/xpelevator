@@ -38,19 +38,18 @@ src = src.replace(/".\//g, '"../');
 // short-circuit static asset paths before any Next.js logic runs.
 const INJECT_AFTER = "const url = new URL(request.url);";
 const STATIC_ASSET_HANDLER = `
-            // Serve static assets via the Cloudflare Pages ASSETS binding.
-            // In Pages Advanced Mode every request reaches the worker, so we
-            // must explicitly proxy /_next/static/ (and other well-known static
-            // paths) to the ASSETS KV store.
+            // Serve static assets via the Cloudflare Pages ASSETS binding
+            // (Pages Advanced Mode routes every request through this worker).
+            // BEGIN static-asset-proxy
+            // Any path whose last segment has a file extension may be a file
+            // from public/ (skin-theme.js, og-image.png, ...). Try ASSETS first
+            // and fall through to Next.js only on a 404. An allowlist here made
+            // every new public/ file 404 in production.
             if (env.ASSETS) {
                 const p = url.pathname;
                 const isStatic =
-                    p.startsWith("/_next/static/") ||
-                    p === "/favicon.ico" ||
-                    p === "/robots.txt" ||
-                    p === "/sitemap.xml" ||
-                    p.startsWith("/images/") ||
-                    p.startsWith("/fonts/");
+                    !p.startsWith("/api/") &&
+                    (p.startsWith("/_next/static/") || /\\.[A-Za-z0-9]+$/.test(p));
                 if (isStatic) {
                     const assetResp = await env.ASSETS.fetch(request);
                     if (assetResp.status !== 404) {
@@ -58,6 +57,7 @@ const STATIC_ASSET_HANDLER = `
                     }
                 }
             }
+            // END static-asset-proxy
 `;
 
 if (src.includes(INJECT_AFTER)) {
